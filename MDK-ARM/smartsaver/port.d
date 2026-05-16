@@ -1,0 +1,12 @@
+smartsaver\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F/port.c
+smartsaver\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
+smartsaver\port.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stddef.h
+smartsaver\port.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdint.h
+smartsaver\port.o: ../Core/Inc/FreeRTOSConfig.h
+smartsaver\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
+smartsaver\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h
+smartsaver\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/deprecated_definitions.h
+smartsaver\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F/portmacro.h
+smartsaver\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/mpu_wrappers.h
+smartsaver\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/task.h
+smartsaver\port.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/list.h

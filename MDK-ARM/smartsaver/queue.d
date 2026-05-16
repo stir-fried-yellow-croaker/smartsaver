@@ -1,0 +1,15 @@
+smartsaver\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/queue.c
+smartsaver\queue.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdlib.h
+smartsaver\queue.o: D:\Keil5\ARM\ARMCC\Bin\..\include\string.h
+smartsaver\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
+smartsaver\queue.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stddef.h
+smartsaver\queue.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdint.h
+smartsaver\queue.o: ../Core/Inc/FreeRTOSConfig.h
+smartsaver\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
+smartsaver\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h
+smartsaver\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/deprecated_definitions.h
+smartsaver\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F/portmacro.h
+smartsaver\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/mpu_wrappers.h
+smartsaver\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/task.h
+smartsaver\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/list.h
+smartsaver\queue.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/queue.h

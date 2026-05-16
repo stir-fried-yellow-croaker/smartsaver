@@ -1,0 +1,15 @@
+smartsaver\event_groups.o: ../Middlewares/Third_Party/FreeRTOS/Source/event_groups.c
+smartsaver\event_groups.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdlib.h
+smartsaver\event_groups.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/FreeRTOS.h
+smartsaver\event_groups.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stddef.h
+smartsaver\event_groups.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdint.h
+smartsaver\event_groups.o: ../Core/Inc/FreeRTOSConfig.h
+smartsaver\event_groups.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/projdefs.h
+smartsaver\event_groups.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/portable.h
+smartsaver\event_groups.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/deprecated_definitions.h
+smartsaver\event_groups.o: ../Middlewares/Third_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F/portmacro.h
+smartsaver\event_groups.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/mpu_wrappers.h
+smartsaver\event_groups.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/task.h
+smartsaver\event_groups.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/list.h
+smartsaver\event_groups.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/timers.h
+smartsaver\event_groups.o: ../Middlewares/Third_Party/FreeRTOS/Source/include/event_groups.h
