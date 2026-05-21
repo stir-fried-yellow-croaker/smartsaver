@@ -849,16 +849,11 @@ interwork --depend=smartsaver\startup_stm32f407xx.d -osmartsaver\startup_stm32f
 ARM Macro Assembler    Page 14 
 
 
-407xx.o -I../Core/Inc -I../Drivers/STM32F4xx_HAL_Driver/Inc -I../Drivers/STM32F
-4xx_HAL_Driver/Inc/Legacy -I../Middlewares/Third_Party/FreeRTOS/Source/include 
--I../Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2 -I../Middlewares/Thi
-rd_Party/FreeRTOS/Source/portable/RVDS/ARM_CM4F -I../Drivers/CMSIS/Device/ST/ST
-M32F4xx/Include -I../Drivers/CMSIS/Include -I.\RTE\_smartsaver -ID:\Keil5\Packs
-\ARM\CMSIS\5.9.0\CMSIS\Core\Include -ID:\Keil5\Packs\Keil\STM32F4xx_DFP\2.8.0\D
-rivers\CMSIS\Device\ST\STM32F4xx\Include --predefine="__EVAL SETA 1" --predefin
-e="__UVISION_VERSION SETA 538" --predefine="_RTE_ SETA 1" --predefine="STM32F40
-7xx SETA 1" --predefine="_RTE_ SETA 1" --list=startup_stm32f407xx.lst startup_s
-tm32f407xx.s
+407xx.o -I.\RTE\_smartsaver -ID:\Keil5\Packs\ARM\CMSIS\5.9.0\CMSIS\Core\Include
+ -ID:\Keil5\Packs\Keil\STM32F4xx_DFP\2.8.0\Drivers\CMSIS\Device\ST\STM32F4xx\In
+clude --predefine="__EVAL SETA 1" --predefine="__UVISION_VERSION SETA 538" --pr
+edefine="_RTE_ SETA 1" --predefine="STM32F407xx SETA 1" --predefine="_RTE_ SETA
+ 1" --list=startup_stm32f407xx.lst startup_stm32f407xx.s
 
 
 

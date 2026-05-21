@@ -6,18 +6,16 @@
                 "d:\\smartsaver\\Core\\Inc",
                 "d:\\smartsaver\\Drivers\\STM32F4xx_HAL_Driver\\Inc",
                 "d:\\smartsaver\\Drivers\\STM32F4xx_HAL_Driver\\Inc\\Legacy",
-                "d:\\smartsaver\\Middlewares\\Third_Party\\FreeRTOS\\Source\\include",
-                "d:\\smartsaver\\Middlewares\\Third_Party\\FreeRTOS\\Source\\CMSIS_RTOS_V2",
-                "d:\\smartsaver\\Middlewares\\Third_Party\\FreeRTOS\\Source\\portable\\RVDS\\ARM_CM4F",
                 "d:\\smartsaver\\Drivers\\CMSIS\\Device\\ST\\STM32F4xx\\Include",
                 "d:\\smartsaver\\Drivers\\CMSIS\\Include",
                 "d:\\smartsaver\\UserDrivers\\APP",
+                "D:\\Keil5\\ARM\\ARMCC\\include",
+                "D:\\Keil5\\ARM\\ARMCC\\include\\arm_linux",
+                "D:\\Keil5\\ARM\\ARMCC\\include\\arm_linux_compat",
+                "D:\\Keil5\\ARM\\ARMCC\\include\\rw",
                 "d:\\smartsaver\\MDK-ARM",
                 "d:\\smartsaver\\Core\\Src",
-                "d:\\smartsaver\\Drivers\\STM32F4xx_HAL_Driver\\Src",
-                "d:\\smartsaver\\Middlewares\\Third_Party\\FreeRTOS\\Source",
-                "d:\\smartsaver\\Middlewares\\Third_Party\\FreeRTOS\\Source\\portable\\MemMang",
-                "d:\\Keil5\\ARM\\ARMCC\\include"
+                "d:\\smartsaver\\Drivers\\STM32F4xx_HAL_Driver\\Src"
             ],
             "defines": [
                 "USE_HAL_DRIVER",
