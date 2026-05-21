@@ -47,3 +47,5 @@ smartsaver\main.o: ../Core/Inc/spi.h
 smartsaver\main.o: ../Core/Inc/tim.h
 smartsaver\main.o: ../Core/Inc/usart.h
 smartsaver\main.o: ../Core/Inc/gpio.h
+smartsaver\main.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdio.h
+smartsaver\main.o: ..\UserDrivers\APP\yb_protocol.h
