@@ -18,6 +18,8 @@ uint8_t New_CMD_flag;
 /* 新命令数据长度 */
 uint8_t New_CMD_length;
 
+int target_x = 0; // 附加全局定义
+int target_y = 0;
 
 // 清除命令数据和相关标志
 void Pto_Clear_CMD_Flag(void)
@@ -128,6 +130,9 @@ void Pto_Data_Parse(uint8_t *data_buf, uint8_t num)
     int w = values[4];
     int h = values[5];
     printf("color:x:%d, y:%d, w:%d, h:%d\n", x, y, w, h);
+
+    target_x = x; // 外部变量输出到main函数
+    target_y = y;
 }
 
 // 循环处理协议内容
