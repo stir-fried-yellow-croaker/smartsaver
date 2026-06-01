@@ -33,3 +33,5 @@ smartsaver\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h
 smartsaver\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h
 smartsaver\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h
 smartsaver\usart.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h
+smartsaver\usart.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdio.h
+smartsaver\usart.o: D:\Keil5\ARM\ARMCC\Bin\..\include\string.h
