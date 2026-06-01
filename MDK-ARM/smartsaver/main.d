@@ -32,9 +32,10 @@ smartsaver\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h
 smartsaver\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h
 smartsaver\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h
 smartsaver\main.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h
+smartsaver\main.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdio.h
+smartsaver\main.o: D:\Keil5\ARM\ARMCC\Bin\..\include\string.h
 smartsaver\main.o: ../Core/Inc/spi.h
 smartsaver\main.o: ../Core/Inc/tim.h
 smartsaver\main.o: ../Core/Inc/usart.h
 smartsaver\main.o: ../Core/Inc/gpio.h
-smartsaver\main.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdio.h
 smartsaver\main.o: ../UserDrivers/APP/yb_protocol.h

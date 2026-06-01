@@ -47,8 +47,17 @@ void MX_USART2_UART_Init(void);
 void MX_USART3_UART_Init(void);
 
 /* USER CODE BEGIN Prototypes */
+#define RX_BUFFER_SIZE 256
 
-/* USER CODE END Prototypes */
+  typedef struct
+  {
+    uint8_t RxBuffer[RX_BUFFER_SIZE];
+    uint8_t RxData;
+    uint16_t RxDataCnt;
+  } UART_RxTypeDef;
+
+  extern UART_RxTypeDef Uart2Rx; // 为UART1声明外部结构体变量
+  /* USER CODE END Prototypes */
 
 #ifdef __cplusplus
 }
