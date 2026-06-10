@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F407xx</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../UserDrivers/APP;..\UserDrivers\PID;..\UserDrivers\Motor</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../UserDrivers/APP;../UserDrivers/PID;../UserDrivers/Motor;..\UserDrivers\Tuner</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -563,6 +563,16 @@
               <FileName>motor.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\UserDrivers\Motor\motor.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Tuner</GroupName>
+          <Files>
+            <File>
+              <FileName>llm-pid-tuner.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\UserDrivers\Tuner\llm-pid-tuner.c</FilePath>
             </File>
           </Files>
         </Group>

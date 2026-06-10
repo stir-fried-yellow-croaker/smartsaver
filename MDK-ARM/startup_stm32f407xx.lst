@@ -849,11 +849,11 @@ interwork --depend=smartsaver\startup_stm32f407xx.d -osmartsaver\startup_stm32f
 ARM Macro Assembler    Page 14 
 
 
-407xx.o -I.\RTE\_smartsaver -I"D:\Program Files\STM32\ARM\CMSIS\5.9.0\CMSIS\Cor
-e\Include" -I"D:\Program Files\STM32\Keil\STM32F4xx_DFP\2.8.0\Drivers\CMSIS\Dev
-ice\ST\STM32F4xx\Include" --predefine="__UVISION_VERSION SETA 538" --predefine=
-"_RTE_ SETA 1" --predefine="STM32F407xx SETA 1" --predefine="_RTE_ SETA 1" --li
-st=startup_stm32f407xx.lst startup_stm32f407xx.s
+407xx.o -I.\RTE\_smartsaver -ID:\Keil5\Packs\ARM\CMSIS\5.9.0\CMSIS\Core\Include
+ -ID:\Keil5\Packs\Keil\STM32F4xx_DFP\2.8.0\Drivers\CMSIS\Device\ST\STM32F4xx\In
+clude --predefine="__UVISION_VERSION SETA 538" --predefine="_RTE_ SETA 1" --pre
+define="STM32F407xx SETA 1" --predefine="_RTE_ SETA 1" --list=startup_stm32f407
+xx.lst startup_stm32f407xx.s
 
 
 

@@ -24,16 +24,16 @@
 
 UART_RxTypeDef Uart1Rx = {{0}, 0, 0}; // 为UART1初始化结构体
 
-// 重定向c库函数printf到huart1
+// 重定向 c 库 printf 到 USART3（调试用，避免干扰 USART1 的 tuner 通信）
 int fputc(int ch, FILE *f)
 {
-  HAL_UART_Transmit(&huart1, (uint8_t *)&ch, 1, 0xFFFF);
+  HAL_UART_Transmit(&huart3, (uint8_t *)&ch, 1, 0xFFFF);
   return ch;
 }
 int fgetc(FILE *f)
 {
   uint8_t ch = 0;
-  HAL_UART_Receive(&huart1, &ch, 1, 0xffff);
+  HAL_UART_Receive(&huart3, &ch, 1, 0xffff);
   return ch;
 }
 /* USER CODE END 0 */

@@ -11,7 +11,7 @@ void Motor_Pid_Init(Motor *motor, uint8_t mode, float maxout, float max_iout, fl
 void Motor_Encoder_Update(Motor *motor);
 void Motor_Speed_Get(Motor *motor);
 void Motor_Calc(Motor *motor);
-void Motor_Driver(Motor *motor, int16_t pwm);
+void Motor_Driver(Motor *motor, float pwm);
 
 /**
  * @brief  电机对象一站式初始化
@@ -57,7 +57,7 @@ void Motor_Pid_Init(Motor *motor, uint8_t mode, float maxout, float max_iout, fl
 }
 
 /*===================== 核心闭环：计算 PWM =====================*/
-void Motor_Calc(Motor *motor) { motor->pid.out = PID_Calc(&motor->pid, motor->speed_filter, motor->speed_set); }
+void Motor_Calc(Motor *motor) { motor->pid.out = PID_Calc(&motor->pid, motor->speed, motor->speed_set); }
 
 /**
  * @brief 获取编码器的脉冲，并计算与上次的差值
@@ -94,6 +94,28 @@ void Motor_Speed_Get(Motor *motor)
   motor->speed = motor->encoder.speed;
   motor->speed_filter = (1 - MOTOR_FILTER) * motor->speed + MOTOR_FILTER * motor->last_speed;
 }
+
+/// @brief 初始化全部电机
+/// @param  void
+void Init_All_Motors(void)
+{
+  // 左前轮：PWM通道4，方向引脚PA0和PA1
+  Motor_Init(&MotorA, &ENCODER_TIMA, &htim2, TIM_CHANNEL_2, BIN_1_GPIO_Port, BIN_1_Pin, BIN_2_GPIO_Port, BIN_2_Pin);
+
+  // 右前轮：PWM通道2，方向引脚PA2和PA3
+  Motor_Init(&MotorB, &ENCODER_TIMB, &htim2, TIM_CHANNEL_3, CIN_1_GPIO_Port, CIN_1_Pin, CIN_2_GPIO_Port, CIN_2_Pin);
+
+  // 左后轮：PWM通道3，方向引脚PA4和PA5
+  Motor_Init(&MotorC, &ENCODER_TIMC, &htim2, TIM_CHANNEL_1, AIN_1_GPIO_Port, AIN_1_Pin, AIN_2_GPIO_Port, AIN_2_Pin);
+
+  // 右后轮：PWM通道1，方向引脚PA6和PA7
+  Motor_Init(&MotorD, &ENCODER_TIMD, &htim2, TIM_CHANNEL_4, DIN_2_GPIO_Port, DIN_2_Pin, DIN_1_GPIO_Port, DIN_1_Pin);
+  // stop_all_motors();
+  MotorA.PidInit(&MotorA, DELTA, 8400 - 1, 4200 - 1, kp, ki, kd);
+  MotorB.PidInit(&MotorB, DELTA, 8400 - 1, 4200 - 1, kp, ki, kd);
+  MotorC.PidInit(&MotorC, DELTA, 8400 - 1, 4200 - 1, kp, ki, kd);
+  MotorD.PidInit(&MotorD, DELTA, 8400 - 1, 4200 - 1, kp, ki, kd);
+}
 /**
  * @brief 驱动电机
  * @author 韦将业 && Serede
@@ -102,7 +124,7 @@ void Motor_Speed_Get(Motor *motor)
  * @retval None
  *
  */
-void Motor_Driver(Motor *motor, int16_t pwm_value)
+void Motor_Driver(Motor *motor, float pwm_value)
 {
   if (pwm_value > 0)
   {

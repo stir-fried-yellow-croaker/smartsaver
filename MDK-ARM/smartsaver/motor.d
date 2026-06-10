@@ -9,7 +9,7 @@ smartsaver\motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_def.h
 smartsaver\motor.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f4xx.h
 smartsaver\motor.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f407xx.h
 smartsaver\motor.o: ../Drivers/CMSIS/Include/core_cm4.h
-smartsaver\motor.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+smartsaver\motor.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdint.h
 smartsaver\motor.o: ../Drivers/CMSIS/Include/cmsis_version.h
 smartsaver\motor.o: ../Drivers/CMSIS/Include/cmsis_compiler.h
 smartsaver\motor.o: ../Drivers/CMSIS/Include/cmsis_armcc.h
@@ -17,7 +17,7 @@ smartsaver\motor.o: ../Drivers/CMSIS/Include/mpu_armv7.h
 smartsaver\motor.o: ../Drivers/CMSIS/Device/ST/STM32F4xx/Include/system_stm32f4xx.h
 smartsaver\motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h
 smartsaver\motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy/stm32_hal_legacy.h
-smartsaver\motor.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stddef.h
+smartsaver\motor.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stddef.h
 smartsaver\motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rcc_ex.h
 smartsaver\motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio.h
 smartsaver\motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio_ex.h
@@ -34,6 +34,8 @@ smartsaver\motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_spi.h
 smartsaver\motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim.h
 smartsaver\motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_tim_ex.h
 smartsaver\motor.o: ../Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h
-smartsaver\motor.o: ..\UserDrivers\PID\pid.h
+smartsaver\motor.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdio.h
+smartsaver\motor.o: D:\Keil5\ARM\ARMCC\Bin\..\include\string.h
+smartsaver\motor.o: ../UserDrivers/PID/pid.h
 smartsaver\motor.o: ../Core/Inc/tim.h
-smartsaver\motor.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\math.h
+smartsaver\motor.o: D:\Keil5\ARM\ARMCC\Bin\..\include\math.h

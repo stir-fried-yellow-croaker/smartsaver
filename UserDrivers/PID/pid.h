@@ -1,6 +1,8 @@
 #ifndef __PID_H__
 #define __PID_H__
 
+extern float kp, ki, kd;
+
 typedef enum
 {
   POSITION, // 位置式

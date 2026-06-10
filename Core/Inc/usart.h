@@ -57,7 +57,7 @@ void MX_USART3_UART_Init(void);
   } UART_RxTypeDef;
 
   extern UART_RxTypeDef Uart2Rx; // 为UART1声明外部结构体变量
-  /* USER CODE END Prototypes */
+/* USER CODE END Prototypes */
 
 #ifdef __cplusplus
 }

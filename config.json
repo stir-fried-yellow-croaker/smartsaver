@@ -1,0 +1,51 @@
+{
+    "_comment": "===== llm-pid-tuner 配置文件 ===== 首次运行 tuner.py 时会自动生成，你也可以手动修改。",
+
+    "SERIAL_PORT": "AUTO",
+    "BAUD_RATE": 115200,
+    "HARDWARE_PROFILE": "generic_serial_csv",
+
+    "LLM_API_KEY": "sk-776cd5f30e6249d38665d1c55bfe108e",
+    "LLM_API_BASE_URL": "https://api.deepseek.com/v1",
+    "LLM_MODEL_NAME": "deepseek-chat",
+    "LLM_PROVIDER": "openai",
+
+    "_llm_note": "如果你用 DeepSeek / MiniMax / Ollama / LM Studio 等，修改 LLM_API_BASE_URL 和 LLM_PROVIDER",
+
+    "HTTP_PROXY": "",
+    "HTTPS_PROXY": "",
+    "ALL_PROXY": "",
+    "NO_PROXY": "",
+
+    "BUFFER_SIZE": 100,
+    "MIN_ERROR_THRESHOLD": 0.3,
+    "MAX_TUNING_ROUNDS": 30,
+    "LLM_REQUEST_TIMEOUT": 60,
+    "LLM_DEBUG_OUTPUT": false,
+    "CSV_EXPORT_PATH": "",
+
+    "GOOD_ENOUGH_AVG_ERROR": 0.1,
+    "GOOD_ENOUGH_STEADY_STATE_ERROR": 0.2,
+    "GOOD_ENOUGH_OVERSHOOT": 1.0,
+    "REQUIRED_STABLE_ROUNDS": 3,
+
+    "PID_LIMITS": {
+        "default": {
+            "p": {"min": 0.0, "max": 100.0, "max_increase_ratio": 3.0},
+            "i": {"min": 0.0, "max": 50.0,  "max_increase_ratio": 4.0},
+            "d": {"min": 0.0, "max": 50.0,  "max_increase_ratio": 4.0}
+        }
+    },
+
+    "PID_MAX_INCREASE_RATIO": 0.0,
+
+    "_setup_guide": [
+        "1. 确保 STM32 通过 ST-Link USB 连接电脑",
+        "2. 在设备管理器查看 ST-Link VCP 对应的 COM 口号",
+        "3. 将 LLM_API_KEY 替换为你的 API Key",
+        "4. 双击运行 llm-pid-tuner.exe 或执行: python tuner.py",
+        "5. 如果 SERIAL_PORT=AUTO,程序会自动搜索可用串口",
+        "6. 固件上电后会输出: # STM32F407 PID Velocity Loop Ready",
+        "7. 上位机会先发送 STATUS 查询状态，然后开始收集数据并调参"
+    ]
+}
