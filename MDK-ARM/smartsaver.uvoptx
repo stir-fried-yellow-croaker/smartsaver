@@ -250,6 +250,11 @@
           <WinNumber>1</WinNumber>
           <ItemText>tuner_rx_ready</ItemText>
         </Ww>
+        <Ww>
+          <count>19</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>stream_enabled</ItemText>
+        </Ww>
       </WatchWindow1>
       <Tracepoint>
         <THDelay>0</THDelay>

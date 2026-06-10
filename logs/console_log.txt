@@ -869,3 +869,9 @@
 [Round 1] Collecting data...
 
 [ERROR] No serial data was received within 20.0s. Check serial port selection, baud rate, and firmware output.
+
+[Round 1] Collecting data...
+
+[ERROR] No serial data was received within 20.0s. Check serial port selection, baud rate, and firmware output.
+
+[Round 1] Collecting data...

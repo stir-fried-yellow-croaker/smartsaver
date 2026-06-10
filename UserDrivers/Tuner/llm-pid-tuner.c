@@ -13,15 +13,21 @@
  * 串口协议：
  *   上报格式:  timestamp_ms,setpoint,input,pwm,error,p,i,d
  *   命令格式:
- *     PID Kp Ki Kd          — 设置全局 PID（纯数字）
- *     SET P:v I:v D:v       — 设置全局 PID（键值对）
- *     PIDA v v v            — 设置 MotorA 的 PID
- *     SETPOINT:v            — 设置全局目标转速
+ *     PID Kp Ki Kd          — 设置当前电机 PID（跟随 TUNE，默认 MotorA）
+ *     PIDALL Kp Ki Kd       — 设置全部四个电机 PID（显式同步）
+ *     SET P:v I:v D:v       — 设置当前电机 PID（键值对）
+ *     PIDA v v v            — 设置 MotorA 的 PID（同 PID + TUNE A）
+ *     SETPOINT:v            — 设置当前电机目标转速（跟随 TUNE）
+ *     SETALL:v              — 设置全部四个电机目标转速
  *     SETA:v                — 设置 MotorA 目标转速
  *     TUNE X                — 切换监控电机 (A/B/C/D)
  *     START / STOP          — 控制 CSV 数据流
  *     STATUS                — 查询当前状态
  *     RESET                 — 恢复默认参数
+ *
+ * 架构说明：
+ *   - RX FIFO 解耦：USART 中断 → fifo_push → TIM7 中断 → fifo_pop → 命令解析
+ *   - 消除单字节缓冲区的竞态条件，不再丢字节
  *
  * ============================================================================
  */
@@ -29,6 +35,7 @@
 #include "llm-pid-tuner.h"
 #include "usart.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -38,37 +45,78 @@
  */
 
 /* PID 参数（全局默认值，pid.h / motor.h 中已声明 extern） */
-float kp = 1.0f;
-float ki = 0.1f;
-float kd = 0.05f;
+float kp = 65.0f;
+float ki = 3.0f;
+float kd = 0.08f;
 
 /* 各电机目标转速 (rpm) */
-float setpointA = 150.0f;
-float setpointB = -150.0f;
-float setpointC = -150.0f;
-float setpointD = -150.0f;
+float setpointA = 100.0f;
+float setpointB = 100.0f;
+float setpointC = -100.0f;
+float setpointD = 100.0f;
 
 /* 调参助手状态 */
 char    tuner_motor    = 'A';  // 当前调参助手监控的电机
-uint8_t stream_enabled = 0;    // 默认暂停 CSV，手动输入 START 才开始上报
+uint8_t stream_enabled = 1;    // 上电即开始上报 CSV，无需手动 START
 uint8_t stream_tick    = 0;    // 上报速率计数器（每 5 tick 发一次）
 
 /* 系统时间戳 (ms) — 由 TIM7 中断在 main.c 中递增 */
 volatile uint32_t timestamp_ms = 0;
 
-/* USART1 命令缓冲区 */
-static char    cmd_buf[TUNER_SERIAL_BUFFER_SIZE];
-static uint8_t cmd_len      = 0;
-static uint8_t cmd_overflow = 0;
+/* ===========================================================================
+ * USART1 中断接收 — HAL 专用缓冲（HAL 直接写入，不要复用）
+ * ===========================================================================
+ */
+static volatile uint8_t hal_rx_byte = 0;   // HAL_UART_Receive_IT 写入目标
 
-/* USART1 中断接收变量 */
-static volatile uint8_t tuner_rx_byte  = 0;
-static volatile uint8_t tuner_rx_ready = 0;
+/* ===========================================================================
+ * RX 环形 FIFO — 解耦 USART ISR 和 TIM7 命令处理
+ * ===========================================================================
+ */
+#define RX_FIFO_SIZE  64                // 必须是 2 的幂
+#define RX_FIFO_MASK  (RX_FIFO_SIZE - 1)
+
+static volatile uint8_t rx_fifo[RX_FIFO_SIZE];
+static volatile uint8_t rx_fifo_head = 0;   // USART ISR 写入位置
+static volatile uint8_t rx_fifo_tail = 0;   // TIM7 ISR 读取位置
+static volatile uint8_t rx_fifo_cnt  = 0;   // 当前 FIFO 中的字节数
+static volatile uint8_t rx_overrun   = 0;   // FIFO 溢出计数（调试用）
+
+/* ===========================================================================
+ * 命令行缓冲区
+ * =========================================================================== */
+static char    cmd_buf[TUNER_SERIAL_BUFFER_SIZE];
+static uint8_t cmd_len = 0;
+
+/* ===========================================================================
+ * 内部辅助：发送字符串（减少 HAL_UART_Transmit 样板代码）
+ * ===========================================================================
+ */
+static void send_str(const char *s)
+{
+    HAL_UART_Transmit(&huart1, (uint8_t *)s, strlen(s), 100);
+}
+
+/* ---------------------------------------------------------------------------
+ * 发送格式化字符串（栈上 snprintf 后发出）
+ * ---------------------------------------------------------------------------
+ */
+static void send_fmt(const char *fmt, ...)
+{
+    char buf[128];
+    va_list args;
+    va_start(args, fmt);
+    int len = vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    if (len > 0 && len < (int)sizeof(buf))
+    {
+        HAL_UART_Transmit(&huart1, (uint8_t *)buf, len, 100);
+    }
+}
 
 /* ===========================================================================
  * 静态辅助函数
- * ===========================================================================
- */
+ * =========================================================================== */
 
 /* ---------------------------------------------------------------------------
  * 解析 PID 参数（兼容两种格式）
@@ -143,18 +191,18 @@ static int parse_setpoint(char *cmd, const char *prefix, float *sp_out)
 static void parse_command(char *cmd)
 {
     /* 调试回显 */
-    char echo[96];
-    snprintf(echo, sizeof(echo), "# RX: [%s]\r\n", cmd);
-    HAL_UART_Transmit(&huart1, (uint8_t *)echo, strlen(echo), 100);
+    {
+        char echo[96];
+        snprintf(echo, sizeof(echo), "# RX: [%s]\r\n", cmd);
+        send_str(echo);
+    }
 
     while (*cmd == ' ') cmd++;
 
-    /* ====== 全局 PID（所有电机） ====== */
-    if ((strncmp(cmd, "PID", 3) == 0
-         && cmd[3] != 'A' && cmd[3] != 'B' && cmd[3] != 'C' && cmd[3] != 'D')
-        || strncmp(cmd, "SET ", 4) == 0)
+    /* ====== PIDALL：显式设置全部四个电机 ====== */
+    if (strncmp(cmd, "PIDALL", 6) == 0)
     {
-        char *params = cmd + (cmd[0] == 'S' ? 4 : 3);
+        char *params = cmd + 6;
         while (*params == ' ') params++;
 
         float new_kp = kp, new_ki = ki, new_kd = kd;
@@ -167,22 +215,55 @@ static void parse_command(char *cmd)
             if (ok > 0)
             {
                 kp = new_kp; ki = new_ki; kd = new_kd;
-                char ack[64];
-                snprintf(ack, sizeof(ack),
-                         "# PID Updated ALL: P=%.3f I=%.3f D=%.3f\r\n",
+                send_fmt("# PID Updated ALL: P=%.3f I=%.3f D=%.3f\r\n",
                          kp, ki, kd);
-                HAL_UART_Transmit(&huart1, (uint8_t *)ack, strlen(ack), 100);
             }
             else
             {
-                HAL_UART_Transmit(&huart1,
-                    (uint8_t *)"# ERROR: PID bounds rejected\r\n", 30, 100);
+                send_str("# ERROR: PID bounds rejected\r\n");
             }
         }
         else
         {
-            HAL_UART_Transmit(&huart1,
-                (uint8_t *)"# ERROR: PID parse failed\r\n", 28, 100);
+            send_str("# ERROR: PID parse failed\r\n");
+        }
+    }
+    /* ====== PID / SET：仅作用于当前调参电机（跟随 TUNE） ====== */
+    else if ((strncmp(cmd, "PID", 3) == 0
+              && cmd[3] != 'A' && cmd[3] != 'B'
+              && cmd[3] != 'C' && cmd[3] != 'D')
+             || strncmp(cmd, "SET ", 4) == 0)
+    {
+        char *params = cmd + (cmd[0] == 'S' ? 4 : 3);
+        while (*params == ' ') params++;
+
+        /* 确定目标电机 */
+        Motor *target = NULL;
+        switch (tuner_motor)
+        {
+            case 'A': target = &MotorA; break;
+            case 'B': target = &MotorB; break;
+            case 'C': target = &MotorC; break;
+            case 'D': target = &MotorD; break;
+            default:  target = &MotorA; break;
+        }
+
+        float new_kp = kp, new_ki = ki, new_kd = kd;
+        if (parse_pid_params(params, &new_kp, &new_ki, &new_kd))
+        {
+            if (apply_pid_to_motor(target, new_kp, new_ki, new_kd))
+            {
+                send_fmt("# PID Motor%c: P=%.3f I=%.3f D=%.3f\r\n",
+                         tuner_motor, new_kp, new_ki, new_kd);
+            }
+            else
+            {
+                send_str("# ERROR: PID bounds rejected\r\n");
+            }
+        }
+        else
+        {
+            send_str("# ERROR: PID parse failed\r\n");
         }
     }
     /* ====== 单电机 PID：PIDA / PIDB / PIDC / PIDD ====== */
@@ -205,43 +286,54 @@ static void parse_command(char *cmd)
         {
             if (apply_pid_to_motor(target, new_kp, new_ki, new_kd))
             {
-                char ack[64];
-                snprintf(ack, sizeof(ack),
-                         "# PID Motor%c: P=%.3f I=%.3f D=%.3f\r\n",
+                send_fmt("# PID Motor%c: P=%.3f I=%.3f D=%.3f\r\n",
                          label, new_kp, new_ki, new_kd);
-                HAL_UART_Transmit(&huart1, (uint8_t *)ack, strlen(ack), 100);
             }
             else
             {
-                HAL_UART_Transmit(&huart1,
-                    (uint8_t *)"# ERROR: PID bounds rejected\r\n", 30, 100);
+                send_str("# ERROR: PID bounds rejected\r\n");
             }
         }
         else
         {
-            HAL_UART_Transmit(&huart1,
-                (uint8_t *)"# ERROR: PID motor parse failed\r\n", 33, 100);
+            send_str("# ERROR: PID motor parse failed\r\n");
         }
     }
-    /* ====== 全局 Setpoint（所有电机） ====== */
-    else if (strncmp(cmd, "SETPOINT", 8) == 0
-             || strncmp(cmd, "SETALL", 6) == 0)
+    /* ====== SETALL：显式设置全部四个电机目标转速 ====== */
+    else if (strncmp(cmd, "SETALL", 6) == 0)
     {
-        const char *prefix = (cmd[0] == 'S' && cmd[3] == 'A')
-                             ? "SETALL" : "SETPOINT";
         float new_sp;
-        if (parse_setpoint(cmd, prefix, &new_sp)
+        if (parse_setpoint(cmd, "SETALL", &new_sp)
             && new_sp > 0 && new_sp <= 500.0f)
         {
             setpointA = setpointB = setpointC = setpointD = new_sp;
-            char ack[64];
-            snprintf(ack, sizeof(ack), "# Setpoint ALL: %.2f\r\n", new_sp);
-            HAL_UART_Transmit(&huart1, (uint8_t *)ack, strlen(ack), 100);
+            send_fmt("# Setpoint ALL: %.2f\r\n", new_sp);
         }
         else
         {
-            HAL_UART_Transmit(&huart1,
-                (uint8_t *)"# ERROR: Setpoint invalid\r\n", 27, 100);
+            send_str("# ERROR: Setpoint invalid\r\n");
+        }
+    }
+    /* ====== SETPOINT：仅作用于当前调参电机（跟随 TUNE） ====== */
+    else if (strncmp(cmd, "SETPOINT", 8) == 0)
+    {
+        float new_sp;
+        if (parse_setpoint(cmd, "SETPOINT", &new_sp)
+            && new_sp > 0 && new_sp <= 500.0f)
+        {
+            switch (tuner_motor)
+            {
+                case 'A': setpointA = new_sp; break;
+                case 'B': setpointB = new_sp; break;
+                case 'C': setpointC = new_sp; break;
+                case 'D': setpointD = new_sp; break;
+                default:  setpointA = new_sp; break;
+            }
+            send_fmt("# Setpoint Motor%c: %.2f\r\n", tuner_motor, new_sp);
+        }
+        else
+        {
+            send_str("# ERROR: Setpoint invalid\r\n");
         }
     }
     /* ====== 单电机 Setpoint：SETA / SETB / SETC / SETD ====== */
@@ -260,15 +352,11 @@ static void parse_command(char *cmd)
             else if (label == 'C') setpointC = new_sp;
             else if (label == 'D') setpointD = new_sp;
 
-            char ack[64];
-            snprintf(ack, sizeof(ack),
-                     "# Setpoint Motor%c: %.2f\r\n", label, new_sp);
-            HAL_UART_Transmit(&huart1, (uint8_t *)ack, strlen(ack), 100);
+            send_fmt("# Setpoint Motor%c: %.2f\r\n", label, new_sp);
         }
         else
         {
-            HAL_UART_Transmit(&huart1,
-                (uint8_t *)"# ERROR: Setpoint invalid\r\n", 27, 100);
+            send_str("# ERROR: Setpoint invalid\r\n");
         }
     }
     /* ====== RESET ====== */
@@ -280,8 +368,7 @@ static void parse_command(char *cmd)
         apply_pid_to_motor(&MotorB, kp, ki, kd);
         apply_pid_to_motor(&MotorC, kp, ki, kd);
         apply_pid_to_motor(&MotorD, kp, ki, kd);
-        HAL_UART_Transmit(&huart1,
-            (uint8_t *)"# System Reset\r\n", 17, 100);
+        send_str("# System Reset\r\n");
     }
     /* ====== TUNE：切换调参助手监控的电机 ====== */
     else if (strncmp(cmd, "TUNE", 4) == 0)
@@ -291,61 +378,54 @@ static void parse_command(char *cmd)
         if (*arg >= 'A' && *arg <= 'D')
         {
             tuner_motor = *arg;
-            char ack[32];
-            snprintf(ack, sizeof(ack), "# Tuning Motor%c\r\n", tuner_motor);
-            HAL_UART_Transmit(&huart1, (uint8_t *)ack, strlen(ack), 100);
+            send_fmt("# Tuning Motor%c\r\n", tuner_motor);
         }
         else
         {
-            HAL_UART_Transmit(&huart1,
-                (uint8_t *)"# ERROR: TUNE A|B|C|D\r\n", 25, 100);
+            send_str("# ERROR: TUNE A|B|C|D\r\n");
         }
     }
     /* ====== STOP / START：控制 CSV 数据流 ====== */
     else if (strcmp(cmd, "STOP") == 0)
     {
         stream_enabled = 0;
-        HAL_UART_Transmit(&huart1,
-            (uint8_t *)"# Stream STOPPED. Type START to resume.\r\n", 43, 100);
+        send_str("# Stream STOPPED. Type START to resume.\r\n");
     }
     else if (strcmp(cmd, "START") == 0)
     {
         stream_enabled = 1;
-        HAL_UART_Transmit(&huart1,
-            (uint8_t *)"# Stream STARTED.\r\n", 20, 100);
+        send_str("# Stream STARTED.\r\n");
     }
     /* ====== STATUS ====== */
     else if (strcmp(cmd, "STATUS") == 0)
     {
-        char status[256];
-        snprintf(status, sizeof(status),
-                 "# STATUS:\r\n"
-                 "#  Tuning: Motor%c | Global PID: Kp=%.3f Ki=%.3f Kd=%.3f\r\n"
-                 "#  MotorA: Set=%.1f Now=%.1f Out=%.1f\r\n"
-                 "#  MotorB: Set=%.1f Now=%.1f Out=%.1f\r\n"
-                 "#  MotorC: Set=%.1f Now=%.1f Out=%.1f\r\n"
-                 "#  MotorD: Set=%.1f Now=%.1f Out=%.1f\r\n",
-                 tuner_motor, kp, ki, kd,
-                 MotorA.speed_set, MotorA.speed_filter, MotorA.pid.out,
-                 MotorB.speed_set, MotorB.speed_filter, MotorB.pid.out,
-                 MotorC.speed_set, MotorC.speed_filter, MotorC.pid.out,
-                 MotorD.speed_set, MotorD.speed_filter, MotorD.pid.out);
-        HAL_UART_Transmit(&huart1, (uint8_t *)status, strlen(status), 100);
+        send_fmt(
+            "# STATUS:\r\n"
+            "#  Tuning: Motor%c | P=%.3f I=%.3f D=%.3f\r\n"
+            "#  A: Set=%.1f Now=%.1f Out=%.1f\r\n"
+            "#  B: Set=%.1f Now=%.1f Out=%.1f\r\n"
+            "#  C: Set=%.1f Now=%.1f Out=%.1f\r\n"
+            "#  D: Set=%.1f Now=%.1f Out=%.1f\r\n"
+            "#  FIFO: rx_overrun=%u\r\n",
+            tuner_motor, kp, ki, kd,
+            MotorA.speed_set, MotorA.speed_filter, MotorA.pid.out,
+            MotorB.speed_set, MotorB.speed_filter, MotorB.pid.out,
+            MotorC.speed_set, MotorC.speed_filter, MotorC.pid.out,
+            MotorD.speed_set, MotorD.speed_filter, MotorD.pid.out,
+            rx_overrun);
     }
 }
 
 /* ===========================================================================
  * 公共 API
- * ===========================================================================
- */
+ * =========================================================================== */
 
 /**
- * @brief  初始化调参模块
+ * @brief  初始化调参模块，发送就绪消息
  */
 void Tuner_Init(void)
 {
-    char init_msg[] = "# STM32F407 PID Velocity Loop Ready\r\n";
-    HAL_UART_Transmit(&huart1, (uint8_t *)init_msg, strlen(init_msg), 100);
+    send_str("# STM32F407 PID Velocity Loop Ready\r\n");
 }
 
 /**
@@ -386,50 +466,66 @@ void Tuner_SendData(void)
 
 /**
  * @brief  处理上位机通过 USART1 发来的串口命令
- * @note   由 TIM7 回调周期性调用，一次处理一个已就绪的字节
+ * @note   由 TIM7 回调周期性调用，每次排空 RX FIFO 中所有字节
  */
 void Tuner_ProcessCommand(void)
 {
-    if (!tuner_rx_ready)
-        return;
-
-    uint8_t c = tuner_rx_byte;
-    tuner_rx_ready = 0;
-
-    if (c == '\r' || c == '\n')
+    /* 排空 FIFO — 可能在一个 TIM7 周期内到达了多个字节 */
+    while (rx_fifo_cnt > 0)
     {
-        if (cmd_len > 0)
+        uint8_t c = rx_fifo[rx_fifo_tail];
+        rx_fifo_tail = (rx_fifo_tail + 1) & RX_FIFO_MASK;
+        rx_fifo_cnt--;
+
+        if (c == '\r' || c == '\n')
         {
-            cmd_buf[cmd_len] = '\0';
-            parse_command(cmd_buf);
+            if (cmd_len > 0)
+            {
+                cmd_buf[cmd_len] = '\0';
+                parse_command(cmd_buf);
+                cmd_len = 0;
+            }
+        }
+        else if (cmd_len < (uint8_t)(sizeof(cmd_buf) - 1))
+        {
+            cmd_buf[cmd_len++] = c;
+        }
+        else
+        {
+            /* 命令行溢出，丢弃 */
             cmd_len = 0;
         }
     }
-    else if (cmd_len < sizeof(cmd_buf) - 1)
-    {
-        cmd_buf[cmd_len++] = c;
-    }
-    else
-    {
-        /* 缓冲区溢出，清空 */
-        cmd_len = 0;
-        cmd_overflow = 1;
-    }
 }
 
 /**
- * @brief  获取 USART1 接收字节缓冲区的指针
+ * @brief  获取 USART1 HAL 接收缓冲区的指针
+ * @retval 指向 hal_rx_byte 的指针，专供 HAL_UART_Receive_IT 使用
  */
 uint8_t *Tuner_GetRxBytePtr(void)
 {
-    return (uint8_t *)&tuner_rx_byte;
+    return (uint8_t *)&hal_rx_byte;
 }
 
 /**
- * @brief  USART1 接收完成回调
+ * @brief  USART1 接收完成回调：将字节推入 RX FIFO
+ * @param  byte  从 USART1 收到的字节
+ * @note   在 HAL_UART_RxCpltCallback 中调用（USART 中断上下文）
  */
 void Tuner_OnRxByte(uint8_t byte)
 {
-    tuner_rx_byte  = byte;
-    tuner_rx_ready = 1;
+    if (rx_fifo_cnt < RX_FIFO_SIZE)
+    {
+        rx_fifo[rx_fifo_head] = byte;
+        rx_fifo_head = (rx_fifo_head + 1) & RX_FIFO_MASK;
+        rx_fifo_cnt++;
+    }
+    else
+    {
+        /* FIFO 已满 — 丢弃最旧的字节，计入溢出 */
+        rx_fifo_tail = (rx_fifo_tail + 1) & RX_FIFO_MASK;
+        rx_fifo[rx_fifo_head] = byte;
+        rx_fifo_head = (rx_fifo_head + 1) & RX_FIFO_MASK;
+        rx_overrun++;
+    }
 }

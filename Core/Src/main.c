@@ -272,8 +272,8 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
   if (huart->Instance == USART1)
   {
-    uint8_t byte = *Tuner_GetRxBytePtr();
-    Tuner_OnRxByte(byte);
+    /* HAL 已将收到的字节写入 hal_rx_byte，直接推入 FIFO 即可 */
+    Tuner_OnRxByte(*Tuner_GetRxBytePtr());
     HAL_UART_Receive_IT(&huart1, Tuner_GetRxBytePtr(), 1);
   }
   if (huart->Instance == USART2)

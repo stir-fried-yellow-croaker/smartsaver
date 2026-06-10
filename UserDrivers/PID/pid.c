@@ -1,6 +1,5 @@
 #include "pid.h"
 #include "string.h"
-#include "math.h"
 
 /**
  * @brief 限制数据大小
@@ -62,32 +61,20 @@ float PID_Calc(PID *pid, float now, float set)
     if (pid->mode == POSITION)
     {
         pid->Pout = pid->kp * pid->err[0];
-
-        // 积分累加（带积分分离）
-        if (fabsf(pid->err[0]) < 300.0f) // 建议将 300 改为可配置参数
+        if (pid->err[0] < 300 && pid->err[0] > -300)
             pid->Iout += pid->ki * pid->err[0];
-
-        // 积分限幅（关键修复）
-        pid->Iout = LimitMax(pid->Iout, pid->max_iout);
-
         pid->Dout = pid->kd * (pid->err[0] - pid->err[1]);
+        pid->out = LimitMax(pid->Iout, pid->max_iout);
         pid->out = pid->Pout + pid->Iout + pid->Dout;
         pid->out = LimitMax(pid->out, pid->max_out);
     }
     else if (pid->mode == DELTA)
     {
-        float delta_P = pid->kp * (pid->err[0] - pid->err[1]);
-        float delta_I = pid->ki * pid->err[0];
-        float delta_D = pid->kd * (pid->err[0] - 2.0f * pid->err[1] + pid->err[2]);
-        float delta = delta_P + delta_I + delta_D;
-
-        // 可选：限制单次最大变化量（比如不超过最大输出的 20%）
-        float max_delta_step = pid->max_out * 0.2f;
-        delta = LimitMax(delta, max_delta_step);
-
-        pid->out += delta;
+        pid->Pout = pid->kp * (pid->err[0] - pid->err[1]);
+        pid->Iout = pid->ki * pid->err[0];
+        pid->Dout = pid->kd * (pid->err[0] - 2.0f * pid->err[1] + pid->err[2]);
+        pid->out += pid->Pout + pid->Iout + pid->Dout;
         pid->out = LimitMax(pid->out, pid->max_out);
     }
-
     return pid->out;
 }
