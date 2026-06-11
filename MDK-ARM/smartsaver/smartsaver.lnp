@@ -30,7 +30,7 @@
 "smartsaver\pid.o"
 "smartsaver\motor.o"
 "smartsaver\llm-pid-tuner.o"
---strict --scatter "smartsaver\smartsaver.sct"
+--library_type=microlib --strict --scatter "smartsaver\smartsaver.sct"
 --summary_stderr --info summarysizes --map --load_addr_map_info --xref --callgraph --symbols
 --info sizes --info totals --info unused --info veneers
 --list "smartsaver.map" -o smartsaver\smartsaver.axf

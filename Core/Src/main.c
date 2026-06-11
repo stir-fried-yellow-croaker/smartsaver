@@ -147,11 +147,14 @@ int main(void)
   MX_TIM6_Init();
   MX_TIM7_Init();
   /* USER CODE BEGIN 2 */
-  HAL_TIM_Base_Start_IT(&htim7);
+  /* 先完成所有外设和软件模块的初始化，再启动中断 */
   HAL_UART_Receive_IT(&huart1, Tuner_GetRxBytePtr(), 1);
   HAL_UART_Receive_IT(&huart2, &rx_byte, 1);
   Init_All_Motors();
   Tuner_Init();
+  /* 清除 MX_TIM7_Init() 遗留的 UG 事件 UIF 标志，再启动 TIM7 中断 */
+  __HAL_TIM_CLEAR_FLAG(&htim7, TIM_FLAG_UPDATE);
+  HAL_TIM_Base_Start_IT(&htim7);
 
   // uint32_t last_control_time = HAL_GetTick();
   /* USER CODE END 2 */
