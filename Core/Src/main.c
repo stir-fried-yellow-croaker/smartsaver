@@ -29,6 +29,7 @@
 #include "pid.h"
 #include "motor.h"
 #include "llm-pid-tuner.h"
+#include "visual_track.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -60,13 +61,9 @@ uint8_t rx_byte;
 uint8_t state_rx;
 uint16_t state = 0;
 uint8_t remote_flag = 0;
-int vx, wz;
-float a, b, c, d;
 Line line;
 BLOG blog;
 Motor MotorA, MotorB, MotorC, MotorD;
-
-const float cy = 240;
 
 /* USER CODE END PV */
 
@@ -78,29 +75,8 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-void SpeedCal(void)
-{
-  MotorA.speed = wz;
-  MotorB.speed = (-wz);
-  MotorC.speed = wz;
-  MotorD.speed = (-wz);
-}
 
-void SimpleVisualTrack(void)
-{
-  PID blog_pid;
-  blog_pid.max_out = 50;
-  blog_pid.max_iout = 25;
-  float error;
-  error = cy - (float)blog.data[3];
-  error = (cy - error) / cy;
-  PID_Calc(&blog_pid, error, 0);
-  wz = blog_pid.out;
-  SpeedCal();
-}
-void remote(void)
-{
-}
+/* (visual tracking 已迁移至 UserDrivers/VisualTrack/visual_track.c) */
 
 /* USER CODE END 0 */
 
@@ -152,10 +128,12 @@ int main(void)
   HAL_UART_Receive_IT(&huart2, &rx_byte, 1);
   Init_All_Motors();
   Tuner_Init();
+  VisualTrack_Init();
   /* 清除 MX_TIM7_Init() 遗留的 UG 事件 UIF 标志，再启动 TIM7 中断 */
   __HAL_TIM_CLEAR_FLAG(&htim7, TIM_FLAG_UPDATE);
   HAL_TIM_Base_Start_IT(&htim7);
-
+  HAL_TIM_PWM_Start(&htim9, TIM_CHANNEL_1);
+  __HAL_TIM_SET_COMPARE(&htim9, TIM_CHANNEL_1,950);
   // uint32_t last_control_time = HAL_GetTick();
   /* USER CODE END 2 */
 
@@ -163,61 +141,23 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-
-    // uint32_t now = HAL_GetTick();
-    // if (now - last_control_time >= CONTROL_INTERVAL_MS)
-    // {
-    //   last_control_time = now;
-
-      
-    // }
-
-    
+    /* ---- 处理 K230 摄像头协议数据 ---- */
     Pto_Loop();
-    // state = (uint16_t)state_rx;
-    // state_rx = 0;
-    // switch (state)
-    // {
-    // case STATE_FIND_BALL:
-    //   /* code */
-    //   break;
-    // case STATE_APPROACH_BALL:
-    //   /* code */
-    //   break;
-    // case STATE_GRABE_BALL:
-    //   /* code */
-    //   break;
-    // case 'r':
-    //   remote_flag = 1;
-    //   break;
-    // default:
-    //   break;
-    // }
-    // if (remote_flag)
-    // {
-    //   switch (state)
-    //   {
-    //   case 'w':
-    //     vx += BASESPEED;
-    //     break;
-    //   case 's':
-    //     vx -= BASESPEED;
-    //     break;
-    //   case 'a':
-    //     wz += SPINSPEED;
-    //     break;
-    //   case 'd':
-    //     wz -= SPINSPEED;
-    //     break;
-    //   default:
-    //     break;
-    //   }
-    // }
-    MotorA.speed_set = setpointA;
-    MotorB.speed_set = setpointB;
-    MotorC.speed_set = setpointC;
-    MotorD.speed_set = setpointD;
-    HAL_Delay(100);
+
+    /* ---- 视觉追踪外环 PID（色块→wz/vx→电机 speed_set） ---- */
+    VisualTrack_Update();
+
+    /* ---- 回退：追踪关闭时由 tuner 直接控制 setpoint ---- */
+    if (g_vtrack.enabled) {
+        MotorA.speed_set = setpointA;
+        MotorB.speed_set = setpointB;
+        MotorC.speed_set = setpointC;
+        MotorD.speed_set = setpointD;
+    }
+    /* 追踪使能时，SpeedDistribution() 已在 VisualTrack_Update() 中
+     * 更新了 setpointA/B/C/D，TIM7 ISR 下一 tick 即可生效。 */
+
+    HAL_Delay(20);  /* ~50Hz 主循环，匹配摄像头帧率 */
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
@@ -319,10 +259,10 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     Motor_Calc(&MotorD);
 
     // 3. 驱动电机
-    Motor_Driver(&MotorA, MotorA.pid.out);
-    Motor_Driver(&MotorB, MotorB.pid.out);
-    Motor_Driver(&MotorC, MotorC.pid.out);
-    Motor_Driver(&MotorD, MotorD.pid.out);
+    // Motor_Driver(&MotorA, MotorA.pid.out);
+    // Motor_Driver(&MotorB, MotorB.pid.out);
+    // Motor_Driver(&MotorC, MotorC.pid.out);
+    // Motor_Driver(&MotorD, MotorD.pid.out);
 
     // 4. 上报 CSV 数据给 llm-pid-tuner
     Tuner_SendData();

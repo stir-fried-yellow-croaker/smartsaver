@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F407xx</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../UserDrivers/APP;../UserDrivers/PID;../UserDrivers/Motor;../UserDrivers/Tuner</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../UserDrivers/APP;../UserDrivers/PID;../UserDrivers/Motor;../UserDrivers/Tuner;../UserDrivers/VisualTrack</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -573,6 +573,16 @@
               <FileName>llm-pid-tuner.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\UserDrivers\Tuner\llm-pid-tuner.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>VisualTrack</GroupName>
+          <Files>
+            <File>
+              <FileName>visual_track.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\UserDrivers\VisualTrack\visual_track.c</FilePath>
             </File>
           </Files>
         </Group>

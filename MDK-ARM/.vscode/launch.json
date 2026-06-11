@@ -1,19 +1,47 @@
 {
-    // 使用 IntelliSense 了解相关属性。 
+    // 使用 IntelliSense 了解相关属性。
     // 悬停以查看现有属性的描述。
     // 欲了解更多信息，请访问: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
-        
 
+        // ========== DAP-link (CMSIS-DAP) via PyOCD (推荐) ==========
         {
-            "name": "Cortex Debug",
+            "name": "DAP-link (PyOCD)",
             "cwd": "${workspaceFolder}",
-            "executable": "./bin/executable.elf",
+            "executable": "${workspaceFolder}/smartsaver/smartsaver.axf",
             "request": "launch",
             "type": "cortex-debug",
             "runToEntryPoint": "main",
-            "servertype": "jlink"
+            "servertype": "pyocd",
+            "serverpath": "pyocd-gdbserver",           // 确保 pyocd 已安装: pip install pyocd
+            "device": "STM32F407ZG",                    // PyOCD 的 target 名称
+            "svdFile": "${workspaceFolder}/.vscode/STM32F40x.svd",
+            "armToolchainPath": "d:/Keil5/ARM/ARMCC/bin",  // 可选，用于反汇编
+            "preLaunchTask": "",
+            "postLaunchCommands": [],
+            "rttConfig": {
+                "enabled": false
+            }
+        },
+
+        // ========== DAP-link (CMSIS-DAP) via OpenOCD (备选) ==========
+        {
+            "name": "DAP-link (OpenOCD)",
+            "cwd": "${workspaceFolder}",
+            "executable": "${workspaceFolder}/smartsaver/smartsaver.axf",
+            "request": "launch",
+            "type": "cortex-debug",
+            "runToEntryPoint": "main",
+            "servertype": "openocd",
+            "serverpath": "openocd",                    // 确保 OpenOCD 在 PATH 中
+            "configFiles": [
+                "interface/cmsis-dap.cfg",
+                "target/stm32f4x.cfg"
+            ],
+            "svdFile": "${workspaceFolder}/.vscode/STM32F40x.svd",
+            "preLaunchTask": "",
+            "postLaunchCommands": []
         }
     ]
 }

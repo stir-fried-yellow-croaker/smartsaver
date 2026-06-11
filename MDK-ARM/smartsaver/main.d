@@ -42,3 +42,4 @@ smartsaver\main.o: ../UserDrivers/APP/yb_protocol.h
 smartsaver\main.o: ../UserDrivers/PID/pid.h
 smartsaver\main.o: ../UserDrivers/Motor/motor.h
 smartsaver\main.o: ../UserDrivers/Tuner/llm-pid-tuner.h
+smartsaver\main.o: ../UserDrivers/VisualTrack/visual_track.h
