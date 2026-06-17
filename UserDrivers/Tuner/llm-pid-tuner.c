@@ -46,23 +46,19 @@
  */
 
 /* PID 参数（全局默认值，pid.h / motor.h 中已声明 extern） */
-float kp = 65.0f;
-float ki = 1.5f;
-float kd = 0.08f;
+float kp = 50.0f;
+float ki = 6.f;
+float kd = 0.0f;
 
-/* 各电机目标转速 (rpm) */
-float setpointA = 0.0f;
-float setpointB = 0.0f;
-float setpointC = 0.0f;
-float setpointD = 0.0f;
+// 电机目标转速统一通过 MotorX.speed_set 管理；
 
 /* 调参助手状态 */
-char tuner_motor = 'V';     // 当前调参助手监控的电机
+char tuner_motor = 'A';     // 当前调参助手监控的电机（默认 MotorA，TUNE V 切换视觉追踪）
 uint8_t stream_enabled = 1; // 上电即开始上报 CSV，无需手动 START
 uint8_t stream_tick = 0;    // 上报速率计数器（每 5 tick 发一次）
 
 /* 系统时间戳 (ms) — 由 TIM7 中断在 main.c 中递增 */
-volatile uint32_t timestamp_ms = 0;
+volatile uint64_t timestamp_ms = 0;
 
 /* ===========================================================================
  * USART1 中断接收 — HAL 专用缓冲（HAL 直接写入，不要复用）
@@ -257,9 +253,15 @@ static void parse_command(char *cmd)
                     v_p = new_kp;
                     v_i = new_ki;
                     v_d = new_kd;
-                    PID_Init(&g_vtrack.pid, POSITION,
-                             VISUAL_WZ_MAX, VISUAL_WZ_MAX_IOUT,
-                             v_p, v_i, v_d);
+                    /* 直接写字段而非 PID_Init，避免 memset 与主循环
+                     * VisualTrack_Update() 中的 PID_Calc 发生竞争 */
+                    g_vtrack.pid.kp = v_p;
+                    g_vtrack.pid.ki = v_i;
+                    g_vtrack.pid.kd = v_d;
+                    g_vtrack.pid.max_out = VISUAL_WZ_MAX;
+                    g_vtrack.pid.max_iout = VISUAL_WZ_MAX_IOUT;
+                    g_vtrack.pid.mode = POSITION;
+                    g_vtrack.pid.Iout = 0.0f; /* 参数变更时清零积分 */
                     send_fmt("# PID Visual: P=%.3f I=%.3f D=%.3f\r\n",
                              v_p, v_i, v_d);
                 }
@@ -359,7 +361,7 @@ static void parse_command(char *cmd)
         float new_sp;
         if (parse_setpoint(cmd, "SETALL", &new_sp) && new_sp > 0 && new_sp <= 500.0f)
         {
-            setpointA = setpointB = setpointC = setpointD = new_sp;
+            MotorA.speed_set = MotorB.speed_set = MotorC.speed_set = MotorD.speed_set = new_sp;
             send_fmt("# Setpoint ALL: %.2f\r\n", new_sp);
         }
         else
@@ -384,19 +386,19 @@ static void parse_command(char *cmd)
                 switch (tuner_motor)
                 {
                 case 'A':
-                    setpointA = new_sp;
+                    MotorA.speed_set = new_sp;
                     break;
                 case 'B':
-                    setpointB = new_sp;
+                    MotorB.speed_set = new_sp;
                     break;
                 case 'C':
-                    setpointC = new_sp;
+                    MotorC.speed_set = new_sp;
                     break;
                 case 'D':
-                    setpointD = new_sp;
+                    MotorD.speed_set = new_sp;
                     break;
                 default:
-                    setpointA = new_sp;
+                    MotorA.speed_set = new_sp;
                     break;
                 }
                 send_fmt("# Setpoint Motor%c: %.2f\r\n", tuner_motor, new_sp);
@@ -418,13 +420,13 @@ static void parse_command(char *cmd)
         if (parse_setpoint(cmd, prefix, &new_sp) && new_sp > 0 && new_sp <= 500.0f)
         {
             if (label == 'A')
-                setpointA = new_sp;
+                MotorA.speed_set = new_sp;
             else if (label == 'B')
-                setpointB = new_sp;
+                MotorB.speed_set = new_sp;
             else if (label == 'C')
-                setpointC = new_sp;
+                MotorC.speed_set = new_sp;
             else if (label == 'D')
-                setpointD = new_sp;
+                MotorD.speed_set = new_sp;
 
             send_fmt("# Setpoint Motor%c: %.2f\r\n", label, new_sp);
         }
@@ -440,18 +442,22 @@ static void parse_command(char *cmd)
         kp = 1.0f;
         ki = 0.1f;
         kd = 0.05f;
-        setpointA = setpointB = setpointC = setpointD = 150.0f;
+        MotorA.speed_set = MotorB.speed_set = MotorC.speed_set = MotorD.speed_set = 150.0f;
         apply_pid_to_motor(&MotorA, kp, ki, kd);
         apply_pid_to_motor(&MotorB, kp, ki, kd);
         apply_pid_to_motor(&MotorC, kp, ki, kd);
         apply_pid_to_motor(&MotorD, kp, ki, kd);
         /* 视觉追踪外环 PID */
-        v_p = 35.0f;
-        v_i = 0.5f;
-        v_d = 2.0f;
-        PID_Init(&g_vtrack.pid, POSITION,
-                 VISUAL_WZ_MAX, VISUAL_WZ_MAX_IOUT,
-                 v_p, v_i, v_d);
+        v_p = 1.0f;    /* 像素 PID 比例，满偏 320px → ~320rpm */
+        v_i = 0.2f;    /* 积分 */
+        v_d = 0.0f;
+        g_vtrack.pid.kp = v_p;
+        g_vtrack.pid.ki = v_i;
+        g_vtrack.pid.kd = v_d;
+        g_vtrack.pid.max_out = VISUAL_WZ_MAX;
+        g_vtrack.pid.max_iout = VISUAL_WZ_MAX_IOUT;
+        g_vtrack.pid.mode = POSITION;
+        g_vtrack.pid.Iout = 0.0f; /* 参数变更时清零积分 */
         g_vtrack.output_vx = VISUAL_VX_DEFAULT;
         send_str("# System Reset (Motor + Visual PID)\r\n");
     }
@@ -497,7 +503,7 @@ static void parse_command(char *cmd)
                 "#  Error: px=%d norm=%.3f  WZ=%.2f  VX=%.2f\r\n"
                 "#  Blob: x=%d y=%d w=%d h=%d valid=%d\r\n"
                 "#  Enabled: %d  Fresh: %d\r\n"
-                "#  Motor setpoints: A=%.1f B=%.1f C=%.1f D=%.1f\r\n"
+                "#  Motor speed_set: A=%.1f B=%.1f C=%.1f D=%.1f\r\n"
                 "#  FIFO: rx_overrun=%u\r\n",
                 v_p, v_i, v_d,
                 (int)g_vtrack.error_px, g_vtrack.error_norm,
@@ -505,7 +511,7 @@ static void parse_command(char *cmd)
                 g_vtrack.blob_x, g_vtrack.blob_y,
                 g_vtrack.blob_w, g_vtrack.blob_h, g_vtrack.blob_valid,
                 g_vtrack.enabled, VisualTrack_BlobIsFresh(),
-                setpointA, setpointB, setpointC, setpointD,
+                MotorA.speed_set, MotorB.speed_set, MotorC.speed_set, MotorD.speed_set,
                 rx_overrun);
         }
         else
@@ -549,9 +555,9 @@ void Tuner_SendData(void)
     if (!stream_enabled)
         return;
 
-    /* 降频：每 5 个 tick 发一次 */
+    /* 降频：每 2 个主循环 tick 发一次（~40ms，原 ISR 50ms 等效） */
     stream_tick++;
-    if (stream_tick < 5)
+    if (stream_tick < 2)
         return;
     stream_tick = 0;
 
@@ -560,52 +566,53 @@ void Tuner_SendData(void)
 
     if (tuner_motor == 'V')
     {
-        /* ---- 视觉追踪 CSV 格式 ---- */
-        /* timestamp_ms,error_px,output_wz,error_norm,p,i,d */
+        /* ---- 视觉追踪 CSV 格式（像素PID，PID_Calc(set=320, now=blob_center_x)）---- */
+        /* timestamp_ms, setpoint, input,           pwm,        error,      p, i, d  */
         len = snprintf(msg, sizeof(msg),
-                       "%lu,%d,%.2f,%.3f,%.3f,%.3f,%.3f\r\n",
+                       "%llu,%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f\r\n",
                        timestamp_ms,
-                       (int)g_vtrack.error_px,
-                       g_vtrack.output_wz,
-                       g_vtrack.error_norm,
-                       g_vtrack.pid.kp,
-                       g_vtrack.pid.ki,
-                       g_vtrack.pid.kd);
+                       (float)IMG_CENTER_X,        // setpoint: 目标像素位置 = 320
+                       g_vtrack.blob_center_x,     // input:   色块当前中心X
+                       g_vtrack.output_wz,         // pwm:     PID输出角速度 rpm
+                       g_vtrack.error_px,          // error:   像素误差
+                       g_vtrack.pid.kp,            // p
+                       g_vtrack.pid.ki,            // i
+                       g_vtrack.pid.kd);           // d
     }
     else
     {
         /* ---- 电机速度环 CSV 格式（原有逻辑） ---- */
         Motor *motor = NULL;
-        float sp = 0;
         switch (tuner_motor)
         {
         case 'A':
             motor = &MotorA;
-            sp = setpointA;
             break;
         case 'B':
             motor = &MotorB;
-            sp = setpointB;
             break;
         case 'C':
             motor = &MotorC;
-            sp = setpointC;
             break;
         case 'D':
             motor = &MotorD;
-            sp = setpointD;
             break;
         default:
             motor = &MotorA;
-            sp = setpointA;
             break;
         }
 
-        float error1 = sp - motor->speed_filter;
+        float error1 = motor->speed_set - motor->speed_filter;
         len = snprintf(msg, sizeof(msg),
-                       "%lu,%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f\r\n",
-                       timestamp_ms, sp, motor->speed_filter, motor->pid.out,
-                       error1, motor->pid.kp, motor->pid.ki, motor->pid.kd);
+                       "%llu,%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f\r\n",
+                       timestamp_ms,
+                       motor->speed_set,
+                       motor->speed_filter,
+                       motor->pid.out,
+                       error1,
+                       motor->pid.kp,
+                       motor->pid.ki,
+                       motor->pid.kd);
     }
 
     if (len > 0 && len < (int)sizeof(msg))

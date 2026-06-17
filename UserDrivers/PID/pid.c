@@ -64,7 +64,7 @@ float PID_Calc(PID *pid, float now, float set)
         if (pid->err[0] < 300 && pid->err[0] > -300)
             pid->Iout += pid->ki * pid->err[0];
         pid->Dout = pid->kd * (pid->err[0] - pid->err[1]);
-        pid->out = LimitMax(pid->Iout, pid->max_iout);
+        pid->Iout = LimitMax(pid->Iout, pid->max_iout);
         pid->out = pid->Pout + pid->Iout + pid->Dout;
         pid->out = LimitMax(pid->out, pid->max_out);
     }

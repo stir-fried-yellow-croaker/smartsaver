@@ -14,9 +14,9 @@
  */
 
 /* 外环 PID 参数（独立于电机速度环 kp/ki/kd，后者在 llm-pid-tuner.c 定义） */
-float v_p = 65.0f;               /* 位置环比例系数 */
-float v_i = 1.5f;    /* 位置环积分系数 */
-float v_d = 0.0f;    /* 位置环微分系数 */
+float v_p = 1.0f; /* 位置环比例系数 */
+float v_i = 0.2f; /* 位置环积分系数 */
+float v_d = 0.0f; /* 位置环微分系数 */
 
 /* 视觉追踪全局状态 */
 VisualTrack g_vtrack;
@@ -31,12 +31,17 @@ VisualTrack g_vtrack;
  */
 static float ramp_to_zero(float val, float step)
 {
-    if (val > 0.0f) {
+    if (val > 0.0f)
+    {
         val -= step;
-        if (val < 0.0f) val = 0.0f;
-    } else if (val < 0.0f) {
+        if (val < 0.0f)
+            val = 0.0f;
+    }
+    else if (val < 0.0f)
+    {
         val += step;
-        if (val > 0.0f) val = 0.0f;
+        if (val > 0.0f)
+            val = 0.0f;
     }
     return val;
 }
@@ -54,15 +59,15 @@ void VisualTrack_Init()
     memset(&g_vtrack, 0, sizeof(g_vtrack));
 
     /* 外环使用位置式 PID：误差是绝对像素偏移，直接映射为角速度 */
-    PID_Init(&g_vtrack.pid, POSITION,
+    PID_Init(&g_vtrack.pid, DELTA,
              VISUAL_WZ_MAX, VISUAL_WZ_MAX_IOUT,
              v_p, v_i, v_d);
 
-    g_vtrack.enabled    = 1;   /* 默认使能 */
-    g_vtrack.target_wz  = 0.0f;
-    g_vtrack.output_vx  = VISUAL_VX_DEFAULT;
+    g_vtrack.enabled = 1; /* 默认使能 */
+    g_vtrack.target_wz = 0.0f;
+    g_vtrack.output_vx = VISUAL_VX_DEFAULT;
     g_vtrack.last_blob_ms = 0;
-    g_vtrack.blob_valid  = 0;
+    g_vtrack.blob_valid = 0;
 }
 
 /**
@@ -70,7 +75,8 @@ void VisualTrack_Init()
  */
 void VisualTrack_Update(void)
 {
-    if (!g_vtrack.enabled) return;
+    if (!g_vtrack.enabled)
+        return;
 
     /* ---- 1. 读取 K230 发来的色块数据 ---- */
     /* blog.data[0]=x, [1]=y, [2]=w, [3]=h（左上角坐标 + 宽高） */
@@ -78,34 +84,63 @@ void VisualTrack_Update(void)
     g_vtrack.blob_y = blog.data[1];
     g_vtrack.blob_w = blog.data[2];
     g_vtrack.blob_h = blog.data[3];
+    g_vtrack.blob_center_x = (float)blog.data[4];
+    g_vtrack.blob_center_y = (float)blog.data[5];
 
     /* 有效色块判定：宽高均 > 0 */
     g_vtrack.blob_valid = (g_vtrack.blob_w > 0 && g_vtrack.blob_h > 0);
 
-    if (g_vtrack.blob_valid) {
-        /* ---- 2. 计算色块中心与归一化误差 ---- */
-        g_vtrack.blob_center_x = (g_vtrack.blob_x + g_vtrack.blob_w) / 2.0f;
-        g_vtrack.blob_center_y = (g_vtrack.blob_y + g_vtrack.blob_h) / 2.0f;
-
-        g_vtrack.error_px = (float)(IMG_CENTER_Y - g_vtrack.blob_center_x);
+    if (g_vtrack.blob_valid)
+    {
+        /* ---- 2. 计算归一化误差 ---- */
+        g_vtrack.error_px = (float)(IMG_CENTER_X - g_vtrack.blob_center_x);
         g_vtrack.error_norm = g_vtrack.error_px / (float)IMG_HALF_W;
+        // 开环，测试用
+        //  if (g_vtrack.error_px>0.4)
+        //  {
+        //      Motor_Driver(&MotorA, -2100.f);
+        //      Motor_Driver(&MotorB, 2100.f);
+        //      Motor_Driver(&MotorC, 2100.f);
+        //      Motor_Driver(&MotorD, 2100.f);
+        //  }
+        //  else if (g_vtrack.error_px < (-0.4))
+        //  {
+        //      Motor_Driver(&MotorA, 2100.f);
+        //      Motor_Driver(&MotorB, -2100.f);
+        //      Motor_Driver(&MotorC, -2100.f);
+        //      Motor_Driver(&MotorD, -2100.f);
+        //  }
+        //  else
+        //  {
+        //      Motor_Driver(&MotorA, 0);
+        //      Motor_Driver(&MotorB, 0);
+        //      Motor_Driver(&MotorC, 0);
+        //      Motor_Driver(&MotorD, 0);
+        //  }
 
-        /* ---- 3. 外环 POSITION 式 PID ---- */
-        /* setpoint = 0（图像中心），now = 归一化误差 */
-        g_vtrack.output_wz = 1000.0f * PID_Calc(&g_vtrack.pid, g_vtrack.blob_center_x, IMG_CENTER_X);
+        /* ---- 3. 外环 POSITION 式 PID（像素值，set=320, now=blob_center_x）---- */
+        g_vtrack.output_wz = PID_Calc(&g_vtrack.pid, g_vtrack.blob_center_x,
+                                      (float)IMG_CENTER_X);
 
         /* 更新时间戳 */
         g_vtrack.last_blob_ms = timestamp_ms;
-    } else {
+    }
+    else
+    {
         /* ---- 4. 色块丢失：超时处理 ---- */
-        if (!VisualTrack_BlobIsFresh()) {
+        if (!VisualTrack_BlobIsFresh())
+        {
             /* 超时：缓降 wz 并清零积分（防积分饱和） */
             g_vtrack.output_wz = ramp_to_zero(g_vtrack.output_wz, 5.0f);
-            g_vtrack.pid.Iout = 0.0f;
-            setpointA = 0.0f;
-            setpointB = 0.0f;
-            setpointC = 0.0f;
-            setpointD = 0.0f;
+            // g_vtrack.pid.Iout = 0.0f;
+            // MotorA.speed_set = 0.0f;
+            // MotorB.speed_set = 0.0f;
+            // MotorC.speed_set = 0.0f;
+            // MotorD.speed_set = 0.0f;
+            Motor_Driver(&MotorA, 0);
+            Motor_Driver(&MotorB, 0);
+            Motor_Driver(&MotorC, 0);
+            Motor_Driver(&MotorD, 0);
             return;
         }
         /* 未超时：保持上一次输出 */
@@ -144,16 +179,20 @@ uint8_t VisualTrack_BlobIsFresh(void)
  */
 void SpeedDistribution(float wz, float vx)
 {
-    const float MAX_SPEED = 250.0f;
+    const float MAX_SPEED = 150.0f;
 
-    float left_speed  = vx + wz;
+    float left_speed = vx + wz;
     float right_speed = vx - wz;
 
     /* 限幅 */
-    if (left_speed  >  MAX_SPEED) left_speed  =  MAX_SPEED;
-    if (left_speed  < -MAX_SPEED) left_speed  = -MAX_SPEED;
-    if (right_speed >  MAX_SPEED) right_speed =  MAX_SPEED;
-    if (right_speed < -MAX_SPEED) right_speed = -MAX_SPEED;
+    if (left_speed > MAX_SPEED)
+        left_speed = MAX_SPEED;
+    if (left_speed < -MAX_SPEED)
+        left_speed = -MAX_SPEED;
+    if (right_speed > MAX_SPEED)
+        right_speed = MAX_SPEED;
+    if (right_speed < -MAX_SPEED)
+        right_speed = -MAX_SPEED;
 
     /*
      * 写入全局 setpoint 变量（llm-pid-tuner.c 定义）。
@@ -187,10 +226,10 @@ void SpeedDistribution(float wz, float vx)
      *
      *   因此分配如下（以 MotorC 特殊处理）：
      */
-    setpointA =  left_speed;
-    setpointB =  right_speed;   /* B 的 pw m 输出正对应 forward */
-    setpointC = -left_speed;    /* C 需要取反（物理接线原因） */
-    setpointD =  right_speed;   /* D 需要取反（与 B 对称） */
+    MotorA.speed_set = left_speed;
+    MotorB.speed_set = right_speed; /* B 的 pwm 输出正对应 forward */
+    MotorC.speed_set = -left_speed; /* C 需要取反（物理接线原因） */
+    MotorD.speed_set = right_speed; /* D 需要取反（与 B 对称） */
 
     /*
      * 注意：上方的符号假设需要实车验证。
@@ -216,8 +255,8 @@ void VisualTrack_Enable(void)
  */
 void VisualTrack_Disable(void)
 {
-    g_vtrack.enabled    = 0;
-    g_vtrack.output_wz  = 0.0f;
-    g_vtrack.pid.Iout   = 0.0f;
-    setpointA = setpointB = setpointC = setpointD = 0.0f;
+    g_vtrack.enabled = 0;
+    g_vtrack.output_wz = 0.0f;
+    g_vtrack.pid.Iout = 0.0f;
+    MotorA.speed_set = MotorB.speed_set = MotorC.speed_set = MotorD.speed_set = 0.0f;
 }

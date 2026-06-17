@@ -30,6 +30,7 @@
 #include "motor.h"
 #include "llm-pid-tuner.h"
 #include "visual_track.h"
+#include <math.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -63,6 +64,7 @@ uint16_t state = 0;
 uint8_t remote_flag = 0;
 Line line;
 BLOG blog;
+float a,b,c,d;
 Motor MotorA, MotorB, MotorC, MotorD;
 
 /* USER CODE END PV */
@@ -135,6 +137,10 @@ int main(void)
   HAL_TIM_PWM_Start(&htim9, TIM_CHANNEL_1);
   __HAL_TIM_SET_COMPARE(&htim9, TIM_CHANNEL_1,950);
   // uint32_t last_control_time = HAL_GetTick();
+  MotorA.speed_set = 70;
+  MotorB.speed_set = -70;
+  MotorC.speed_set = -70;
+  MotorD.speed_set = -70;
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -142,20 +148,46 @@ int main(void)
   while (1)
   {
     /* ---- 处理 K230 摄像头协议数据 ---- */
-    Pto_Loop();
+    // Pto_Loop();
 
     /* ---- 视觉追踪外环 PID（色块→wz/vx→电机 speed_set） ---- */
-    VisualTrack_Update();
+    // VisualTrack_Update();
 
-    /* ---- 回退：追踪关闭时由 tuner 直接控制 setpoint ---- */
-    if (g_vtrack.enabled) {
-        MotorA.speed_set = setpointA;
-        MotorB.speed_set = setpointB;
-        MotorC.speed_set = setpointC;
-        MotorD.speed_set = setpointD;
+    /* 追踪使能时 SpeedDistribution() 已在 VisualTrack_Update() 中写入了
+     * MotorX.speed_set；追踪关闭时 tuner 命令直接写入 MotorX.speed_set。
+     * 无需在此处二次拷贝。 */
+
+    /* ---- Tuner: 串口命令 + CSV 上报（从 TIM7 ISR 移出，避免阻塞 ISR 导致栈溢出）---- */
+    Tuner_SendData();
+    Tuner_ProcessCommand();
+
+    /* ---- 电机设定值 10s ON / 10s OFF 循环（调 PID 响应用）---- */
+    {
+        static float base_speed[4];
+        static uint8_t base_saved = 0;
+
+        /* 首次进入时记录初值 */
+        if (!base_saved) {
+            base_speed[0] = MotorA.speed_set;
+            base_speed[1] = MotorB.speed_set;
+            base_speed[2] = MotorC.speed_set;
+            base_speed[3] = MotorD.speed_set;
+            base_saved = 1;
+        }
+
+        /* 每 10s 切换：偶数十秒 → 初值，奇数十秒 → 置零 */
+        if ((timestamp_ms / 10000) % 2) {
+            MotorA.speed_set = 0;
+            MotorB.speed_set = 0;
+            MotorC.speed_set = 0;
+            MotorD.speed_set = 0;
+        } else {
+            MotorA.speed_set = base_speed[0];
+            MotorB.speed_set = base_speed[1];
+            MotorC.speed_set = base_speed[2];
+            MotorD.speed_set = base_speed[3];
+        }
     }
-    /* 追踪使能时，SpeedDistribution() 已在 VisualTrack_Update() 中
-     * 更新了 setpointA/B/C/D，TIM7 ISR 下一 tick 即可生效。 */
 
     HAL_Delay(20);  /* ~50Hz 主循环，匹配摄像头帧率 */
     /* USER CODE END WHILE */
@@ -259,16 +291,16 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     Motor_Calc(&MotorD);
 
     // 3. 驱动电机
-    // Motor_Driver(&MotorA, MotorA.pid.out);
+    Motor_Driver(&MotorA, MotorA.pid.out);
     // Motor_Driver(&MotorB, MotorB.pid.out);
     // Motor_Driver(&MotorC, MotorC.pid.out);
     // Motor_Driver(&MotorD, MotorD.pid.out);
 
     // 4. 上报 CSV 数据给 llm-pid-tuner
-    Tuner_SendData();
+    // Tuner_SendData();
 
     // 5. 处理来自 tuner 的串口命令
-    Tuner_ProcessCommand();
+    // Tuner_ProcessCommand();
   }
   /* USER CODE END Callback 0 */
   if (htim->Instance == TIM5)

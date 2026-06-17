@@ -5,7 +5,7 @@
     "version": "0.2.0",
     "configurations": [
 
-        // ========== DAP-link (CMSIS-DAP) via PyOCD (推荐) ==========
+        // ========== DAP-link (CMSIS-DAP) via PyOCD (手动启动gdbserver) ==========
         {
             "name": "DAP-link (PyOCD)",
             "cwd": "${workspaceFolder}",
@@ -13,16 +13,17 @@
             "request": "launch",
             "type": "cortex-debug",
             "runToEntryPoint": "main",
-            "servertype": "pyocd",
-            "serverpath": "pyocd-gdbserver",           // 确保 pyocd 已安装: pip install pyocd
-            "device": "STM32F407ZG",                    // PyOCD 的 target 名称
+            "servertype": "external",
+            "gdbTarget": "localhost:50000",
+            "device": "STM32F407ZG",
             "svdFile": "${workspaceFolder}/.vscode/STM32F40x.svd",
-            "armToolchainPath": "d:/Keil5/ARM/ARMCC/bin",  // 可选，用于反汇编
+            "gdbPath": "C:/Program Files (x86)/Arm/GNU Toolchain mingw-w64-i686-arm-none-eabi/bin/arm-none-eabi-gdb.exe",
             "preLaunchTask": "",
             "postLaunchCommands": [],
             "rttConfig": {
                 "enabled": false
-            }
+            },
+            "showDevDebugOutput": "raw"
         },
 
         // ========== DAP-link (CMSIS-DAP) via OpenOCD (备选) ==========

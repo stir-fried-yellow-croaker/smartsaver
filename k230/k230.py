@@ -33,7 +33,7 @@ integral = 0
 closest_line = None
 display_line = None
 
-def scale_coordinates(data_tuple, target_resolution="640x480"):
+def scale_coordinates(func_id: int, data_tuple, target_resolution="640x480"):
     # 声明全局变量
     # (Declare global variables)
     global PICTURE_WIDTH, PICTURE_HEIGHT
@@ -57,10 +57,6 @@ def scale_coordinates(data_tuple, target_resolution="640x480"):
         raise TypeError(f"期望输入至少包含4个元素的元组，但收到了 {type(data_tuple).__name__}")
         # (Expected a tuple with at least 4 elements, but received {type})
 
-    # 从元组中解析坐标点
-    # (Extract coordinates from the tuple)
-    x1, y1, x2, y2 = data_tuple[:4]
-
     # 设置原始分辨率
     # (Set source resolution)
     src_width, src_height = PICTURE_WIDTH, PICTURE_HEIGHT
@@ -80,22 +76,27 @@ def scale_coordinates(data_tuple, target_resolution="640x480"):
     scale_x = dst_width / src_width
     scale_y = dst_height / src_height
 
-    # 对坐标进行缩放，并四舍五入保证是整数
-    # (Scale coordinates and round to ensure integers)
-    scaled_x1 = round(x1 * scale_x)
-    scaled_y1 = round(y1 * scale_y)
-    scaled_x2 = round(x2 * scale_x)
-    scaled_y2 = round(y2 * scale_y)
-
-    # 计算缩放后线段的长度（欧几里得距离）
-    # (Calculate length of scaled line segment (Euclidean distance))
-    dx = scaled_x2 - scaled_x1
-    dy = scaled_y2 - scaled_y1
-    length = round((dx**2 + dy**2)**0.5)
+    if func_id == 1:
+                # 从元组中解析坐标点
+        # (Extract coordinates from the tuple)
+        x, y, w, h, cx, cy = data_tuple[:6]
+        # 对坐标进行缩放，并四舍五入保证是整数
+        x = round(x * scale_x)
+        y = round(y * scale_y)
+        w = round(w * scale_x)
+        h = round(h * scale_y)
+        cx = round(cx * scale_x)
+        cy = round(cy * scale_y)
+        return (x, y, w, h, cx, cy)
+#    # 计算缩放后线段的长度（欧几里得距离）
+#    # (Calculate length of scaled line segment (Euclidean distance))
+#    dx = scaled_x2 - scaled_x1
+#    dy = scaled_y2 - scaled_y1
+#    length = round((dx**2 + dy**2)**0.5)
 
     # 返回缩放后的坐标元组
     # (Return tuple of scaled coordinates)
-    return (scaled_x1, scaled_y1, scaled_x2, scaled_y2)
+
 
 def pack_yb_protocol(func_id: int, *args) -> bytes:
     """
@@ -172,12 +173,14 @@ def process_blobs(img,img_display, blobs, color):
     y = largest_blob[1]
     w = largest_blob[2]
     h = largest_blob[3]
-    r = largest_blob[6]
+    cx = largest_blob[5]
+    cy = largest_blob[6]
     # 只绘制最大的色块
     img.draw_rectangle(largest_blob[0:4], color=color, thickness=4)
     img.draw_cross(largest_blob[0] + largest_blob[2]//2, largest_blob[1] + largest_blob[3]//2, color=color, thickness=2)
-    pto_blog_data = pack_yb_protocol(1, x, y, w, h)
-#    print(x,y,w,h)
+    x, y, w, h, cx, cy = scale_coordinates(1,(x, y, w, h, cx, cy))
+    pto_blog_data = pack_yb_protocol(1, x, y, w, h, cx, cy)
+    print(x,y,w,h,cx, cy)
     uart.send(pto_blog_data)
 #    print(pto_blog_data)
 
@@ -272,7 +275,8 @@ def main():
 
             else:
                 # 如果没有检测到色块，发送停车命令
-                uart.send("$0,0#")
+                stop_data = pack_yb_protocol(1, 0, 0, 0, 0, 0, 0)
+                uart.send(stop_data)
 
             fps = clock.fps()
             draw_fps(img, fps)

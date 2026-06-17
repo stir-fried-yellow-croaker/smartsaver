@@ -46,7 +46,7 @@ extern float visual_track_kd;
  * 各电机的目标转速 (rpm)
  * ---------------------------------------------------------------------------
  */
-extern float setpointA, setpointB, setpointC, setpointD;
+// 电机目标转速统一通过 MotorX.speed_set 管理，不再使用冗余的 setpoint 变量
 
 /* ---------------------------------------------------------------------------
  * 调参助手状态
@@ -59,7 +59,7 @@ extern uint8_t stream_enabled;    // CSV 数据流开关（START/STOP 控制）
  * 系统时间戳 (ms)，由 TIM7 中断递增
  * ---------------------------------------------------------------------------
  */
-extern volatile uint32_t timestamp_ms;
+extern volatile uint64_t timestamp_ms;
 
 /* ---------------------------------------------------------------------------
  * API 函数

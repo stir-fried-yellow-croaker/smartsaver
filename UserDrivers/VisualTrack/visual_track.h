@@ -13,7 +13,7 @@
  *                                     |
  *   main loop: VisualTrack_Update() → 外环 POSITION PID → wz
  *                                     → SpeedDistribution(wz, vx)
- *                                     → setpointA/B/C/D
+ *                                     → MotorX.speed_set
  *                                     |
  *   TIM7 ISR: motor.speed_set → 内环速度 PID → Motor_Driver
  *
@@ -45,7 +45,7 @@ extern "C" {
  * 外环 PID 输出限幅
  * ---------------------------------------------------------------------------
  */
-#define VISUAL_WZ_MAX       200.0f   /* wz 最大角速度 (rpm) */
+#define VISUAL_WZ_MAX       50.0f   /* wz 最大角速度 (rpm) */
 #define VISUAL_WZ_MAX_IOUT  100.0f   /* 积分输出限幅 (rpm) */
 #define VISUAL_VX_DEFAULT   0.0f   /* 默认前进速度 (rpm)，前进着跟踪 */
 
@@ -110,7 +110,7 @@ void VisualTrack_Update(void);
 
 /**
  * @brief  将 wz/vx 分解为四个电机的 speed_set（差速驱动）
- * @note   写入全局 setpointA/B/C/D，TIM7 ISR 下一 tick 生效
+ * @note   写入 MotorX.speed_set，TIM7 ISR 下一 tick 生效
  * @param  wz  角速度 (rpm)，正值=左转
  * @param  vx  前进速度 (rpm)，正值=前进
  */
