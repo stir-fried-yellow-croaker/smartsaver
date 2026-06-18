@@ -30,6 +30,8 @@
 #include "motor.h"
 #include "llm-pid-tuner.h"
 #include "visual_track.h"
+#include "mpu6050.h"
+#include "gyro_control.h"
 #include <math.h>
 /* USER CODE END Includes */
 
@@ -49,8 +51,12 @@
  *      │                  │                         ▼
  *      │                  └── blob超时 ── STOP_MONITOR(3)
  *      │                                            │
- *      └── 'HALT' ──────────────────────────────────┘
- *                  (面积<阈值 → 回到 TRACK)
+ *      ├── 'HALT' ──────────────────────────────────┘
+ *      │             (面积<阈值 → 回到 TRACK)
+ *      │
+ *      ├── 'r' ──▶ REMOTE(6) ── WASD 手动驾驶 ──▶ 'HALT' → IDLE
+ *      │              │
+ *      └── 'HALT' ────┘
  */
 #define STATE_IDLE            0   /* 待机，等待指令 */
 #define STATE_FIND_BALL       1   /* → SPIN_SEARCH：原地旋转搜索色块 */
@@ -58,6 +64,7 @@
 #define STATE_GRABE_BALL      3   /* → STOP_MONITOR：停车监视 */
 // #define STATE_FIND_SAFE_ZONE    4   /* 暂不使用，注释保留 */
 // #define STATE_APPROACH_SAFE_ZONE 5  /* 暂不使用，注释保留 */
+#define STATE_REMOTE           6   /* 遥控模式：串口 WASD 手动驾驶 */
 
 /* 状态别名（提高可读性） */
 #define STATE_SPIN_SEARCH   STATE_FIND_BALL
@@ -65,7 +72,7 @@
 #define STATE_STOP_MONITOR  STATE_GRABE_BALL
 
 /* 状态机可调参数 */
-#define SPIN_WZ             70.0f   /* 原地旋转角速度 (rpm)，正值=左转 */
+#define SPIN_WZ             70.0f   /* 原地旋转目标 yaw rate (°/s)，正值=左转，gyro PID 闭环 */
 #define STOP_AREA_THRESHOLD 5000    /* 停车面积阈值 (像素²)，待实车标定 */
 
 /* 色块面积辅助宏 */
@@ -86,6 +93,8 @@ uint8_t rx_byte;
 uint8_t state_rx;
 uint16_t state = 0;
 uint8_t remote_flag = 0;
+float remote_vx = 0.0f;    /* 遥控模式：前进速度 (rpm) */
+float remote_wz = 0.0f;    /* 遥控模式：目标 yaw rate (°/s)，正值=逆时针，gyro PID 闭环 */
 Line line;
 BLOG blog;
 float a,b,c,d;
@@ -155,6 +164,8 @@ int main(void)
   Init_All_Motors();
   Tuner_Init();
   VisualTrack_Init();
+  MPU6050_Init();
+  GyroYaw_Init();
   /* 清除 MX_TIM7_Init() 遗留的 UG 事件 UIF 标志，再启动 TIM7 中断 */
   __HAL_TIM_CLEAR_FLAG(&htim7, TIM_FLAG_UPDATE);
   HAL_TIM_Base_Start_IT(&htim7);
@@ -162,16 +173,49 @@ int main(void)
   __HAL_TIM_SET_COMPARE(&htim9, TIM_CHANNEL_1,950);
   // uint32_t last_control_time = HAL_GetTick();
   /* IDLE 状态初始速度（PID 调参用，方波将在 10s ON/OFF 间切换） */
-  MotorA.speed_set = 70;
-  MotorB.speed_set = -70;
-  MotorC.speed_set = -70;
-  MotorD.speed_set = -70;
+  // MotorA.speed_set = 70;
+  // MotorB.speed_set = -70;
+  // MotorC.speed_set = -70;
+  // MotorD.speed_set = -70;
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    /* ---- 0. 读取 IMU 数据（所有状态，最先执行） ---- */
+    MPU6050_Read_All(&mpu_data);
+
+    /* ---- 0b. 倾覆检测（非 IDLE 状态下，连续 3 采样确认） ---- */
+    if (state != STATE_IDLE)
+    {
+        static uint8_t tilt_count = 0;
+        if (fabsf(mpu_data.Roll) > 45.0f || fabsf(mpu_data.Pitch) > 45.0f)
+        {
+            tilt_count++;
+            if (tilt_count >= 3)
+            {
+                /* 倾覆危险 → 紧急停车 */
+                state = STATE_IDLE;
+                MotorA.speed_set = 0;
+                MotorB.speed_set = 0;
+                MotorC.speed_set = 0;
+                MotorD.speed_set = 0;
+                tilt_count = 0;
+                char alert[64];
+                int len = snprintf(alert, sizeof(alert),
+                    "# TILT ALERT: Roll=%.1f Pitch=%.1f -- Emergency STOP\r\n",
+                    mpu_data.Roll, mpu_data.Pitch);
+                if (len > 0 && len < (int)sizeof(alert))
+                    HAL_UART_Transmit(&huart1, (uint8_t *)alert, len, 100);
+            }
+        }
+        else
+        {
+            tilt_count = 0;
+        }
+    }
+
     /* ---- 1. 处理 K230 摄像头协议数据（所有状态都需要） ---- */
     // Pto_Loop();
 
@@ -183,8 +227,11 @@ int main(void)
         break;
 
     case STATE_SPIN_SEARCH:
-        /* 原地旋转搜索色块 */
-        SpeedDistribution(SPIN_WZ, 0.0f);
+        /* 原地旋转搜索色块（闭环 yaw rate） */
+        {
+            float wz_corrected = GyroYaw_Update(SPIN_WZ);
+            SpeedDistribution(wz_corrected, 0.0f);
+        }
         break;
 
     case STATE_TRACK:
@@ -198,6 +245,18 @@ int main(void)
         MotorB.speed_set = 0;
         MotorC.speed_set = 0;
         MotorD.speed_set = 0;
+        /* 维护 blob 新鲜度时间戳——VisualTrack_Update 仅在 TRACK 中调用，
+           此处手动续期，避免有效色块被误判为超时 */
+        if (blog.data[2] > 0 && blog.data[3] > 0)
+            g_vtrack.last_blob_ms = (uint32_t)timestamp_ms;
+        break;
+
+    case STATE_REMOTE:
+        /* 遥控模式：WASD 闭环 yaw rate + 开环前进 */
+        {
+            float wz_corrected = GyroYaw_Update(remote_wz);
+            SpeedDistribution(wz_corrected, remote_vx);
+        }
         break;
 
     default:
@@ -269,7 +328,7 @@ int main(void)
     }
 
     /* ---- 5. Tuner: 串口命令 + CSV 上报（所有状态，保持调参通道） ---- */
-    Tuner_SendData();
+    // Tuner_SendData();
     Tuner_ProcessCommand();
 
     HAL_Delay(20);  /* ~50Hz 主循环，匹配摄像头帧率 */
@@ -374,16 +433,11 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     Motor_Calc(&MotorD);
 
     // 3. 驱动电机
-    // Motor_Driver(&MotorA, MotorA.pid.out);
-    // Motor_Driver(&MotorB, MotorB.pid.out);
+    Motor_Driver(&MotorA, MotorA.pid.out);
+    Motor_Driver(&MotorB, MotorB.pid.out);
     Motor_Driver(&MotorC, MotorC.pid.out);
-    // Motor_Driver(&MotorD, MotorD.pid.out);
+    Motor_Driver(&MotorD, MotorD.pid.out);
 
-    // 4. 上报 CSV 数据给 llm-pid-tuner
-    // Tuner_SendData();
-
-    // 5. 处理来自 tuner 的串口命令
-    // Tuner_ProcessCommand();
   }
   /* USER CODE END Callback 0 */
   if (htim->Instance == TIM5)

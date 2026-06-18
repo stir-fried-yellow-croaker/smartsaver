@@ -58,8 +58,10 @@ void VisualTrack_Init()
 {
     memset(&g_vtrack, 0, sizeof(g_vtrack));
 
-    /* 外环使用位置式 PID：误差是绝对像素偏移，直接映射为角速度 */
-    PID_Init(&g_vtrack.pid, DELTA,
+    /* 外环使用位置式 PID：误差是绝对像素偏移，直接映射为角速度
+     * 注意：必须用 POSITION 而非 DELTA——色块静止偏移时 P 项应持续输出，
+     * DELTA 的 P 项只响应误差变化量，恒定偏置下 P=0，仅靠 I 项积累太慢 */
+    PID_Init(&g_vtrack.pid, POSITION,
              VISUAL_WZ_MAX, VISUAL_WZ_MAX_IOUT,
              v_p, v_i, v_d);
 

@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F407xx</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../UserDrivers/APP;../UserDrivers/PID;../UserDrivers/Motor;../UserDrivers/Tuner;../UserDrivers/VisualTrack</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../UserDrivers/APP;../UserDrivers/PID;../UserDrivers/Motor;../UserDrivers/Tuner;../UserDrivers/VisualTrack;../UserDrivers/I2C;../UserDrivers/MPU6050;../UserDrivers/GyroControl</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -583,6 +583,36 @@
               <FileName>visual_track.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\UserDrivers\VisualTrack\visual_track.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>I2C</GroupName>
+          <Files>
+            <File>
+              <FileName>I2C.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\UserDrivers\I2C\I2C.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>MPU6050</GroupName>
+          <Files>
+            <File>
+              <FileName>mpu6050.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\UserDrivers\MPU6050\mpu6050.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>GyroControl</GroupName>
+          <Files>
+            <File>
+              <FileName>gyro_control.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\UserDrivers\GyroControl\gyro_control.c</FilePath>
             </File>
           </Files>
         </Group>

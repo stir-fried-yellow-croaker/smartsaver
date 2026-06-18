@@ -61,10 +61,10 @@ float PID_Calc(PID *pid, float now, float set)
     if (pid->mode == POSITION)
     {
         pid->Pout = pid->kp * pid->err[0];
-        if (pid->err[0] < 300 && pid->err[0] > -300)
-            pid->Iout += pid->ki * pid->err[0];
-        pid->Dout = pid->kd * (pid->err[0] - pid->err[1]);
+        /* 无条件积分 + max_iout clamping 防饱和，比硬编码误差窗口更通用 */
+        pid->Iout += pid->ki * pid->err[0];
         pid->Iout = LimitMax(pid->Iout, pid->max_iout);
+        pid->Dout = pid->kd * (pid->err[0] - pid->err[1]);
         pid->out = pid->Pout + pid->Iout + pid->Dout;
         pid->out = LimitMax(pid->out, pid->max_out);
     }

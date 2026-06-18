@@ -34,6 +34,7 @@
 
 #include "llm-pid-tuner.h"
 #include "visual_track.h"
+#include "mpu6050.h"
 #include "usart.h"
 
 #include <stdarg.h>
@@ -44,7 +45,10 @@
  * 外部引用 — main.c 状态机变量
  * ===========================================================================
  */
-extern uint16_t state;  /* 小车工作状态 (定义在 main.c) */
+extern uint16_t state; /* 小车工作状态 (定义在 main.c) */
+extern BLOG blog;      /* K230 色块数据 (定义在 main.c) */
+extern float  remote_vx;  /* 遥控模式：前进速度 (定义在 main.c) */
+extern float  remote_wz;  /* 遥控模式：角速度 (定义在 main.c) */
 
 /* ===========================================================================
  * 全局变量定义
@@ -52,14 +56,14 @@ extern uint16_t state;  /* 小车工作状态 (定义在 main.c) */
  */
 
 /* PID 参数（全局默认值，pid.h / motor.h 中已声明 extern） */
-float kp = 65.0f;
-float ki = 4.5f;
-float kd = 0.04f;
+float kp = 50.0f;
+float ki = 15.f;
+float kd = 0.0f;
 
 // 电机目标转速统一通过 MotorX.speed_set 管理；
 
 /* 调参助手状态 */
-char tuner_motor = 'B';     // 当前调参助手监控的电机（默认 MotorA，TUNE V 切换视觉追踪）
+char tuner_motor = 'D';     // 当前调参助手监控的电机（默认 MotorA，TUNE V 切换视觉追踪）
 uint8_t stream_enabled = 1; // 上电即开始上报 CSV，无需手动 START
 uint8_t stream_tick = 0;    // 上报速率计数器（每 5 tick 发一次）
 
@@ -454,8 +458,8 @@ static void parse_command(char *cmd)
         apply_pid_to_motor(&MotorC, kp, ki, kd);
         apply_pid_to_motor(&MotorD, kp, ki, kd);
         /* 视觉追踪外环 PID */
-        v_p = 1.0f;    /* 像素 PID 比例，满偏 320px → ~320rpm */
-        v_i = 0.2f;    /* 积分 */
+        v_p = 1.0f; /* 像素 PID 比例，满偏 320px → ~320rpm */
+        v_i = 0.2f; /* 积分 */
         v_d = 0.0f;
         g_vtrack.pid.kp = v_p;
         g_vtrack.pid.ki = v_i;
@@ -497,8 +501,123 @@ static void parse_command(char *cmd)
         stream_enabled = 1;
         send_str("# Stream STARTED.\r\n");
     }
+    /* ====== S：启动状态机 ====== */
+    else if (strcmp(cmd, "S") == 0)
+    {
+        if (state == 0) /* STATE_IDLE */
+        {
+            state = 1; /* STATE_SPIN_SEARCH */
+            send_str("# State machine STARTED → SPIN_SEARCH\r\n");
+        }
+        else
+        {
+            send_str("# Already running\r\n");
+        }
+    }
+    /* ====== HALT：紧急停车 ====== */
+    else if (strcmp(cmd, "HALT") == 0)
+    {
+        state = 0; /* STATE_IDLE */
+        MotorA.speed_set = 0;
+        MotorB.speed_set = 0;
+        MotorC.speed_set = 0;
+        MotorD.speed_set = 0;
+        send_str("# HALT: All motors stopped, back to IDLE\r\n");
+    }
+    /* ====== STATE：查询当前状态 ====== */
+    else if (strcmp(cmd, "STATE") == 0)
+    {
+        const char *name;
+        switch (state)
+        {
+        case 0:
+            name = "IDLE";
+            break;
+        case 1:
+            name = "SPIN_SEARCH";
+            break;
+        case 2:
+            name = "TRACK";
+            break;
+        case 3:
+            name = "STOP_MONITOR";
+            break;
+        case 6:
+            name = "REMOTE";
+            break;
+        default:
+            name = "UNKNOWN";
+            break;
+        }
+        int blob_valid = (blog.data[2] > 0 && blog.data[3] > 0);
+        int blob_area = blob_valid ? (blog.data[2] * blog.data[3]) : 0;
+        if (state == 6)
+            send_fmt("# State: %s (val=%u) VX:%.0f WZ:%.0f Gz:%.1f °/s\r\n",
+                     name, state, remote_vx, remote_wz, mpu_data.Gz);
+        else
+            send_fmt("# State: %s (val=%u) Blob: valid=%d area=%d  Gz=%.1f °/s\r\n",
+                     name, state, blob_valid, blob_area, mpu_data.Gz);
+    }
+    /* ====== r：进入遥控模式 ====== */
+    else if (strcmp(cmd, "r") == 0)
+    {
+        state = 6; /* STATE_REMOTE */
+        remote_vx = 0.0f;
+        remote_wz = 0.0f;
+        send_str("# REMOTE mode engaged. WASD to drive, HALT to exit.\r\n");
+    }
+    /* ====== w：遥控前进加速 ====== */
+    else if (strcmp(cmd, "w") == 0)
+    {
+        if (state == 6)
+        {
+            remote_vx += 100.0f;
+            if (remote_vx > 100.0f)
+                remote_vx = 100.0f;
+            send_fmt("# VX:%.0f WZ:%.0f\r\n", remote_vx, remote_wz);
+        }
+    }
+    /* ====== a：遥控逆时针旋转加速 ====== */
+    else if (strcmp(cmd, "a") == 0)
+    {
+        if (state == 6)
+        {
+            remote_wz += 100.0f;
+            if (remote_wz > 100.0f)
+                remote_wz = 100.0f;
+            send_fmt("# VX:%.0f WZ:%.0f\r\n", remote_vx, remote_wz);
+        }
+    }
+    /* ====== s：遥控后退减速 ====== */
+    else if (strcmp(cmd, "s") == 0)
+    {
+        if (state == 6)
+        {
+            remote_vx -= 100.0f;
+            if (remote_vx < -100.0f)
+                remote_vx = -100.0f;
+            send_fmt("# VX:%.0f WZ:%.0f\r\n", remote_vx, remote_wz);
+        }
+    }
+    /* ====== d：遥控顺时针旋转减速 ====== */
+    else if (strcmp(cmd, "d") == 0)
+    {
+        if (state == 6)
+        {
+            remote_wz -= 100.0f;
+            if (remote_wz < -100.0f)
+                remote_wz = -100.0f;
+            send_fmt("# VX:%.0f WZ:%.0f\r\n", remote_vx, remote_wz);
+        }
+    }
+    /* ====== GYRO：输出陀螺仪实时数据 ====== */
+    else if (strcmp(cmd, "GYRO") == 0)
+    {
+        send_fmt("# Gyro: Gx=%.1f Gy=%.1f Gz=%.1f °/s  Roll=%.1f Pitch=%.1f °  Temp=%.1f °C\r\n",
+                 mpu_data.Gx, mpu_data.Gy, mpu_data.Gz,
+                 mpu_data.Roll, mpu_data.Pitch, mpu_data.Temperature);
+    }
     /* ====== STATUS ====== */
-    else if (strcmp(cmd, "STATUS") == 0)
     {
         if (tuner_motor == 'V')
         {
@@ -577,13 +696,13 @@ void Tuner_SendData(void)
         len = snprintf(msg, sizeof(msg),
                        "%llu,%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f\r\n",
                        timestamp_ms,
-                       (float)IMG_CENTER_X,        // setpoint: 目标像素位置 = 320
-                       g_vtrack.blob_center_x,     // input:   色块当前中心X
-                       g_vtrack.output_wz,         // pwm:     PID输出角速度 rpm
-                       g_vtrack.error_px,          // error:   像素误差
-                       g_vtrack.pid.kp,            // p
-                       g_vtrack.pid.ki,            // i
-                       g_vtrack.pid.kd);           // d
+                       (float)IMG_CENTER_X,    // setpoint: 目标像素位置 = 320
+                       g_vtrack.blob_center_x, // input:   色块当前中心X
+                       g_vtrack.output_wz,     // pwm:     PID输出角速度 rpm
+                       g_vtrack.error_px,      // error:   像素误差
+                       g_vtrack.pid.kp,        // p
+                       g_vtrack.pid.ki,        // i
+                       g_vtrack.pid.kd);       // d
     }
     else
     {

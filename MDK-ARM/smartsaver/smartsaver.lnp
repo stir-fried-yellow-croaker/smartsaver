@@ -31,6 +31,9 @@
 "smartsaver\motor.o"
 "smartsaver\llm-pid-tuner.o"
 "smartsaver\visual_track.o"
+"smartsaver\i2c.o"
+"smartsaver\mpu6050.o"
+"smartsaver\gyro_control.o"
 --library_type=microlib --strict --scatter "smartsaver\smartsaver.sct"
 --summary_stderr --info summarysizes --map --load_addr_map_info --xref --callgraph --symbols
 --info sizes --info totals --info unused --info veneers

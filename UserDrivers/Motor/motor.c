@@ -57,7 +57,7 @@ void Motor_Pid_Init(Motor *motor, uint8_t mode, float maxout, float max_iout, fl
 }
 
 /*===================== 核心闭环：计算 PWM =====================*/
-void Motor_Calc(Motor *motor) { motor->pid.out = PID_Calc(&motor->pid, motor->speed, motor->speed_set); }
+void Motor_Calc(Motor *motor) { motor->pid.out = PID_Calc(&motor->pid, motor->speed_filter, motor->speed_set); }
 
 /**
  * @brief 获取编码器的脉冲，并计算与上次的差值
@@ -84,15 +84,17 @@ void Motor_Encoder_Update(Motor *motor)
  * @brief 读取电机速度，单位rpm
  * @author Sereden
  * @date 2024-8-14
- * @details 编码器读取解算数据不够准确，加上一阶互补滤波，系数瞎填的
+ * @details 编码器读取解算数据不够准确，加上一阶低通滤波(IIR)
+ *          y[n] = α·x[n] + (1-α)·y[n-1]
+ *          MOTOR_FILTER = 0.2 → 截止频率约 3.2Hz @100Hz采样
  */
 void Motor_Speed_Get(Motor *motor)
 {
   motor->encoder.speed = (float)motor->encoder.deltaCount / (MOTOR_SPEED_RERATIO * PULSE_PRE_ROUND * MULTIPLE_ENCODER) * (60000.0f / (POLL_INTERVAL_MS));
   motor->encoder.lineSpeed = motor->encoder.speed * LINE_SPEED_C / 60.0f;
-  motor->last_speed = motor->speed;
   motor->speed = motor->encoder.speed;
-  motor->speed_filter = (1 - MOTOR_FILTER) * motor->speed + MOTOR_FILTER * motor->last_speed;
+  /* 一阶 IIR 低通滤波：α=0.2 时新值占 20%，旧滤波值占 80% */
+  motor->speed_filter = MOTOR_FILTER * motor->speed + (1.0f - MOTOR_FILTER) * motor->speed_filter;
 }
 
 /// @brief 初始化全部电机
@@ -111,10 +113,10 @@ void Init_All_Motors(void)
   // 右后轮：PWM通道1，方向引脚PA6和PA7
   Motor_Init(&MotorD, &ENCODER_TIMD, &htim2, TIM_CHANNEL_4, DIN_2_GPIO_Port, DIN_2_Pin, DIN_1_GPIO_Port, DIN_1_Pin);
   // stop_all_motors();
-  MotorA.PidInit(&MotorA, DELTA, 8400 - 1, 4200 - 1, 50.f, 6.f, 0.f);
-  MotorB.PidInit(&MotorB, DELTA, 8400 - 1, 4200 - 1, kp, ki, kd);
-  MotorC.PidInit(&MotorC, DELTA, 8400 - 1, 4200 - 1, kp, ki, kd);
-  MotorD.PidInit(&MotorD, DELTA, 8400 - 1, 4200 - 1, kp, ki, kd);
+  MotorA.PidInit(&MotorA, DELTA, 8400 - 1, 4200 - 1, 60.f, 20.f, 0.0f);
+  MotorB.PidInit(&MotorB, DELTA, 8400 - 1, 4200 - 1, 58.f, 15.5f, 0.04f);
+  MotorC.PidInit(&MotorC, DELTA, 8400 - 1, 4200 - 1, 50.7f, 20.f, 0.04f);
+  MotorD.PidInit(&MotorD, DELTA, 8400 - 1, 4200 - 1, 50.0f, 20.f, 0.0f);
 }
 /**
  * @brief 驱动电机
