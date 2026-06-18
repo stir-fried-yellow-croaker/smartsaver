@@ -40,12 +40,36 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-// 状态机变量
-#define STATE_FIND_BALL 1
-#define STATE_APPROACH_BALL 2
-#define STATE_GRABE_BALL 3
-#define STATE_FIND_SAFE_ZONE 4
-#define STATE_APPROACH_SAFE_ZONE 5
+/* ==========================================================================
+ * 状态机定义 — 重映射旧宏以适应新工作流
+ * ==========================================================================
+ *   IDLE(0) ──'S'──▶ SPIN_SEARCH(1) ──blob有效──▶ TRACK(2)
+ *      ▲                  ▲                         │
+ *      │                  │                   面积达标
+ *      │                  │                         ▼
+ *      │                  └── blob超时 ── STOP_MONITOR(3)
+ *      │                                            │
+ *      └── 'HALT' ──────────────────────────────────┘
+ *                  (面积<阈值 → 回到 TRACK)
+ */
+#define STATE_IDLE            0   /* 待机，等待指令 */
+#define STATE_FIND_BALL       1   /* → SPIN_SEARCH：原地旋转搜索色块 */
+#define STATE_APPROACH_BALL   2   /* → TRACK：视觉追踪接近 */
+#define STATE_GRABE_BALL      3   /* → STOP_MONITOR：停车监视 */
+// #define STATE_FIND_SAFE_ZONE    4   /* 暂不使用，注释保留 */
+// #define STATE_APPROACH_SAFE_ZONE 5  /* 暂不使用，注释保留 */
+
+/* 状态别名（提高可读性） */
+#define STATE_SPIN_SEARCH   STATE_FIND_BALL
+#define STATE_TRACK         STATE_APPROACH_BALL
+#define STATE_STOP_MONITOR  STATE_GRABE_BALL
+
+/* 状态机可调参数 */
+#define SPIN_WZ             70.0f   /* 原地旋转角速度 (rpm)，正值=左转 */
+#define STOP_AREA_THRESHOLD 5000    /* 停车面积阈值 (像素²)，待实车标定 */
+
+/* 色块面积辅助宏 */
+#define BLOB_AREA (blog.data[2] * blog.data[3])
 
 #define CONTROL_INTERVAL_MS 10
 /* USER CODE END PD */
@@ -137,6 +161,7 @@ int main(void)
   HAL_TIM_PWM_Start(&htim9, TIM_CHANNEL_1);
   __HAL_TIM_SET_COMPARE(&htim9, TIM_CHANNEL_1,950);
   // uint32_t last_control_time = HAL_GetTick();
+  /* IDLE 状态初始速度（PID 调参用，方波将在 10s ON/OFF 间切换） */
   MotorA.speed_set = 70;
   MotorB.speed_set = -70;
   MotorC.speed_set = -70;
@@ -147,21 +172,75 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    /* ---- 处理 K230 摄像头协议数据 ---- */
+    /* ---- 1. 处理 K230 摄像头协议数据（所有状态都需要） ---- */
     // Pto_Loop();
 
-    /* ---- 视觉追踪外环 PID（色块→wz/vx→电机 speed_set） ---- */
-    // VisualTrack_Update();
+    /* ---- 2. 状态机调度器 ---- */
+    switch (state)
+    {
+    case STATE_IDLE:
+        /* 待机：由下方 PID 调参方波管理电机速度，此处不做干预 */
+        break;
 
-    /* 追踪使能时 SpeedDistribution() 已在 VisualTrack_Update() 中写入了
-     * MotorX.speed_set；追踪关闭时 tuner 命令直接写入 MotorX.speed_set。
-     * 无需在此处二次拷贝。 */
+    case STATE_SPIN_SEARCH:
+        /* 原地旋转搜索色块 */
+        SpeedDistribution(SPIN_WZ, 0.0f);
+        break;
 
-    /* ---- Tuner: 串口命令 + CSV 上报（从 TIM7 ISR 移出，避免阻塞 ISR 导致栈溢出）---- */
-    Tuner_SendData();
-    Tuner_ProcessCommand();
+    case STATE_TRACK:
+        /* 视觉追踪（调用外环 PID + 差速分配） */
+        VisualTrack_Update();
+        break;
 
-    /* ---- 电机设定值 10s ON / 10s OFF 循环（调 PID 响应用）---- */
+    case STATE_STOP_MONITOR:
+        /* 停车并持续监视色块 */
+        MotorA.speed_set = 0;
+        MotorB.speed_set = 0;
+        MotorC.speed_set = 0;
+        MotorD.speed_set = 0;
+        break;
+
+    default:
+        /* 未知状态，回 IDLE */
+        state = STATE_IDLE;
+        break;
+    }
+
+    /* ---- 3. 状态转移判断 ---- */
+    {
+        int blob_valid = (blog.data[2] > 0 && blog.data[3] > 0);
+        int blob_area  = blob_valid ? (blog.data[2] * blog.data[3]) : 0;
+
+        switch (state)
+        {
+        case STATE_SPIN_SEARCH:
+            /* 检测到有效色块 → 开始追踪 */
+            if (blob_valid)
+                state = STATE_TRACK;
+            break;
+
+        case STATE_TRACK:
+            /* 色块面积达标 → 停车监视 */
+            if (blob_area >= STOP_AREA_THRESHOLD)
+                state = STATE_STOP_MONITOR;
+            break;
+
+        case STATE_STOP_MONITOR:
+            /* 色块丢失超时 → 重新搜索 */
+            if (!VisualTrack_BlobIsFresh())
+                state = STATE_SPIN_SEARCH;
+            /* 色块仍在但面积缩小（目标走远）→ 重新追踪 */
+            else if (blob_valid && blob_area < STOP_AREA_THRESHOLD)
+                state = STATE_TRACK;
+            break;
+
+        default:
+            break;
+        }
+    }
+
+    /* ---- 4. PID 调参方波（仅在 IDLE 状态下生效） ---- */
+    if (state == STATE_IDLE)
     {
         static float base_speed[4];
         static uint8_t base_saved = 0;
@@ -188,6 +267,10 @@ int main(void)
             MotorD.speed_set = base_speed[3];
         }
     }
+
+    /* ---- 5. Tuner: 串口命令 + CSV 上报（所有状态，保持调参通道） ---- */
+    Tuner_SendData();
+    Tuner_ProcessCommand();
 
     HAL_Delay(20);  /* ~50Hz 主循环，匹配摄像头帧率 */
     /* USER CODE END WHILE */
@@ -291,9 +374,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     Motor_Calc(&MotorD);
 
     // 3. 驱动电机
-    Motor_Driver(&MotorA, MotorA.pid.out);
+    // Motor_Driver(&MotorA, MotorA.pid.out);
     // Motor_Driver(&MotorB, MotorB.pid.out);
-    // Motor_Driver(&MotorC, MotorC.pid.out);
+    Motor_Driver(&MotorC, MotorC.pid.out);
     // Motor_Driver(&MotorD, MotorD.pid.out);
 
     // 4. 上报 CSV 数据给 llm-pid-tuner

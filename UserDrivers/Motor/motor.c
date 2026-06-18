@@ -111,7 +111,7 @@ void Init_All_Motors(void)
   // 右后轮：PWM通道1，方向引脚PA6和PA7
   Motor_Init(&MotorD, &ENCODER_TIMD, &htim2, TIM_CHANNEL_4, DIN_2_GPIO_Port, DIN_2_Pin, DIN_1_GPIO_Port, DIN_1_Pin);
   // stop_all_motors();
-  MotorA.PidInit(&MotorA, DELTA, 8400 - 1, 4200 - 1, kp, ki, kd);
+  MotorA.PidInit(&MotorA, DELTA, 8400 - 1, 4200 - 1, 50.f, 6.f, 0.f);
   MotorB.PidInit(&MotorB, DELTA, 8400 - 1, 4200 - 1, kp, ki, kd);
   MotorC.PidInit(&MotorC, DELTA, 8400 - 1, 4200 - 1, kp, ki, kd);
   MotorD.PidInit(&MotorD, DELTA, 8400 - 1, 4200 - 1, kp, ki, kd);
