@@ -40,14 +40,22 @@ extern "C" {
 #define IMG_CENTER_X    320    /* 320 / 2 */
 #define IMG_CENTER_Y    240    /* 240 / 2 */
 #define IMG_HALF_W      320    /* 归一化用 */
+#define IMG_HALF_H      240    /* 归一化用 (480/2) */
 
 /* ---------------------------------------------------------------------------
  * 外环 PID 输出限幅
  * ---------------------------------------------------------------------------
  */
-#define VISUAL_WZ_MAX       50.0f   /* wz 最大角速度 (rpm) */
-#define VISUAL_WZ_MAX_IOUT  100.0f   /* 积分输出限幅 (rpm) */
+#define VISUAL_WZ_MAX       25.0f   /* wz 最大角速度 (rpm) */
+#define VISUAL_WZ_MAX_IOUT  12.5f   /* 积分输出限幅 (rpm) */
 #define VISUAL_VX_DEFAULT   0.0f   /* 默认前进速度 (rpm)，前进着跟踪 */
+
+/* ---------------------------------------------------------------------------
+ * STOP_MONITOR 微调
+ * ---------------------------------------------------------------------------
+ */
+#define STOP_DEADBAND_PX    20      /* 停车监视死区 (px) */
+#define STOP_TRIM_WZ        10.0f   /* 停车监视微调角速度 (rpm) */
 
 /* ---------------------------------------------------------------------------
  * 色块超时 (ms)，超时后 wz 缓降归零
@@ -82,6 +90,7 @@ typedef struct
     int      blob_h;                /* 最近色块高度 */
     float blob_center_x;
     float blob_center_y;
+    uint8_t  timed_out;              /* 超时缓降完成后置 1，通知状态机切换 */
 } VisualTrack;
 
 extern VisualTrack g_vtrack;
@@ -127,6 +136,14 @@ void VisualTrack_Disable(void);
  * @retval 1=新鲜, 0=超时
  */
 uint8_t VisualTrack_BlobIsFresh(void);
+
+/**
+ * @brief  STOP_MONITOR 状态下的微调修正
+ * @note   不使用 PID（避免积分饱和），用固定小幅度旋转修正
+ *         色块偏移 > STOP_DEADBAND_PX 时以 STOP_TRIM_WZ 微调
+ *         偏差在死区内或色块丢失时停车（仅设 speed_set=0）
+ */
+void VisualTrack_StopMonitor(void);
 
 #ifdef __cplusplus
 }

@@ -74,5 +74,6 @@ void Motor_Driver(Motor *motor, float pwm_value);
 void Motor_Init(Motor *motor, TIM_HandleTypeDef *htim_encoder, TIM_HandleTypeDef *htim_pwm, uint32_t channel,
                 GPIO_TypeDef *port1, uint16_t pin1, GPIO_TypeDef *port2, uint16_t pin2);
 void Init_All_Motors(void);
+void Motors_Stop(void);
 
 #endif /* __MOTOR_H__ */

@@ -41,3 +41,4 @@ smartsaver\visual_track.o: D:\Keil5\ARM\ARMCC\Bin\..\include\string.h
 smartsaver\visual_track.o: ../Core/Inc/tim.h
 smartsaver\visual_track.o: ../UserDrivers/APP/yb_protocol.h
 smartsaver\visual_track.o: ../UserDrivers/Tuner/llm-pid-tuner.h
+smartsaver\visual_track.o: D:\Keil5\ARM\ARMCC\Bin\..\include\math.h

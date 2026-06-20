@@ -30,8 +30,8 @@
 #include "motor.h"
 #include "llm-pid-tuner.h"
 #include "visual_track.h"
-#include "mpu6050.h"
-#include "gyro_control.h"
+// #include "mpu6050.h"    /* 暂时不用陀螺仪，注释掉 */
+// #include "gyro_control.h"
 #include <math.h>
 /* USER CODE END Includes */
 
@@ -46,17 +46,20 @@
  * 状态机定义 — 重映射旧宏以适应新工作流
  * ==========================================================================
  *   IDLE(0) ──'S'──▶ SPIN_SEARCH(1) ──blob有效──▶ TRACK(2)
- *      ▲                  ▲                         │
- *      │                  │                   面积达标
- *      │                  │                         ▼
- *      │                  └── blob超时 ── STOP_MONITOR(3)
- *      │                                            │
- *      ├── 'HALT' ──────────────────────────────────┘
- *      │             (面积<阈值 → 回到 TRACK)
+ *      ▲              ▲    ▲                         │
+ *      │              │    └── blob超时 ──────────────┘
+ *      │              │                         面积达标
+ *      │              │                              ▼
+ *      │              └── blob超时 ─── STOP_MONITOR(3)
+ *      │                                      │
+ *      ├── 'HALT' ────────────────────────────┘
+ *      │         (面积<阈值 → 回到 TRACK)
  *      │
  *      ├── 'r' ──▶ REMOTE(6) ── WASD 手动驾驶 ──▶ 'HALT' → IDLE
  *      │              │
  *      └── 'HALT' ────┘
+ *
+ *   所有停车点统一使用 Motors_Stop()：同时归零 speed_set + PWM
  */
 #define STATE_IDLE            0   /* 待机，等待指令 */
 #define STATE_FIND_BALL       1   /* → SPIN_SEARCH：原地旋转搜索色块 */
@@ -72,7 +75,7 @@
 #define STATE_STOP_MONITOR  STATE_GRABE_BALL
 
 /* 状态机可调参数 */
-#define SPIN_WZ             70.0f   /* 原地旋转目标 yaw rate (°/s)，正值=左转，gyro PID 闭环 */
+#define SPIN_WZ             40.0f   /* 原地旋转目标 yaw rate (°/s)，正值=左转，gyro PID 闭环 */
 #define STOP_AREA_THRESHOLD 5000    /* 停车面积阈值 (像素²)，待实车标定 */
 
 /* 色块面积辅助宏 */
@@ -99,7 +102,7 @@ Line line;
 BLOG blog;
 float a,b,c,d;
 Motor MotorA, MotorB, MotorC, MotorD;
-
+extern VisualTrack g_vtrack;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -164,13 +167,13 @@ int main(void)
   Init_All_Motors();
   Tuner_Init();
   VisualTrack_Init();
-  MPU6050_Init();
-  GyroYaw_Init();
+  // MPU6050_Init();   /* 暂时不用陀螺仪 */
+  // GyroYaw_Init();
   /* 清除 MX_TIM7_Init() 遗留的 UG 事件 UIF 标志，再启动 TIM7 中断 */
   __HAL_TIM_CLEAR_FLAG(&htim7, TIM_FLAG_UPDATE);
   HAL_TIM_Base_Start_IT(&htim7);
   HAL_TIM_PWM_Start(&htim9, TIM_CHANNEL_1);
-  __HAL_TIM_SET_COMPARE(&htim9, TIM_CHANNEL_1,950);
+  __HAL_TIM_SET_COMPARE(&htim9, TIM_CHANNEL_1,1100);
   // uint32_t last_control_time = HAL_GetTick();
   /* IDLE 状态初始速度（PID 调参用，方波将在 10s ON/OFF 间切换） */
   // MotorA.speed_set = 70;
@@ -184,40 +187,40 @@ int main(void)
   while (1)
   {
     /* ---- 0. 读取 IMU 数据（所有状态，最先执行） ---- */
-    MPU6050_Read_All(&mpu_data);
+    // MPU6050_Read_All(&mpu_data);
 
     /* ---- 0b. 倾覆检测（非 IDLE 状态下，连续 3 采样确认） ---- */
-    if (state != STATE_IDLE)
-    {
-        static uint8_t tilt_count = 0;
-        if (fabsf(mpu_data.Roll) > 45.0f || fabsf(mpu_data.Pitch) > 45.0f)
-        {
-            tilt_count++;
-            if (tilt_count >= 3)
-            {
-                /* 倾覆危险 → 紧急停车 */
-                state = STATE_IDLE;
-                MotorA.speed_set = 0;
-                MotorB.speed_set = 0;
-                MotorC.speed_set = 0;
-                MotorD.speed_set = 0;
-                tilt_count = 0;
-                char alert[64];
-                int len = snprintf(alert, sizeof(alert),
-                    "# TILT ALERT: Roll=%.1f Pitch=%.1f -- Emergency STOP\r\n",
-                    mpu_data.Roll, mpu_data.Pitch);
-                if (len > 0 && len < (int)sizeof(alert))
-                    HAL_UART_Transmit(&huart1, (uint8_t *)alert, len, 100);
-            }
-        }
-        else
-        {
-            tilt_count = 0;
-        }
-    }
+    // if (state != STATE_IDLE)
+    // {
+    //     static uint8_t tilt_count = 0;
+    //     if (fabsf(mpu_data.Roll) > 45.0f || fabsf(mpu_data.Pitch) > 45.0f)
+    //     {
+    //         tilt_count++;
+    //         if (tilt_count >= 3)
+    //         {
+    //             /* 倾覆危险 → 紧急停车 */
+    //             state = STATE_IDLE;
+    //             MotorA.speed_set = 0;
+    //             MotorB.speed_set = 0;
+    //             MotorC.speed_set = 0;
+    //             MotorD.speed_set = 0;
+    //             tilt_count = 0;
+    //             char alert[64];
+    //             int len = snprintf(alert, sizeof(alert),
+    //                 "# TILT ALERT: Roll=%.1f Pitch=%.1f -- Emergency STOP\r\n",
+    //                 mpu_data.Roll, mpu_data.Pitch);
+    //             if (len > 0 && len < (int)sizeof(alert))
+    //                 HAL_UART_Transmit(&huart1, (uint8_t *)alert, len, 100);
+    //         }
+    //     }
+    //     else
+    //     {
+    //         tilt_count = 0;
+    //     }
+    // }
 
     /* ---- 1. 处理 K230 摄像头协议数据（所有状态都需要） ---- */
-    // Pto_Loop();
+    Pto_Loop();
 
     /* ---- 2. 状态机调度器 ---- */
     switch (state)
@@ -229,44 +232,37 @@ int main(void)
     case STATE_SPIN_SEARCH:
         /* 原地旋转搜索色块（闭环 yaw rate） */
         {
-            float wz_corrected = GyroYaw_Update(SPIN_WZ);
-            SpeedDistribution(wz_corrected, 0.0f);
+            // float wz_corrected = GyroYaw_Update(SPIN_WZ);
+            SpeedDistribution(SPIN_WZ, 0.0f);
         }
         break;
 
     case STATE_TRACK:
-        /* 视觉追踪（调用外环 PID + 差速分配） */
+        /* 视觉追踪（外环 PID + 面积→vx + Y 轴修正 + 差速分配） */
         VisualTrack_Update();
         break;
 
     case STATE_STOP_MONITOR:
-        /* 停车并持续监视色块 */
-        MotorA.speed_set = 0;
-        MotorB.speed_set = 0;
-        MotorC.speed_set = 0;
-        MotorD.speed_set = 0;
-        /* 维护 blob 新鲜度时间戳——VisualTrack_Update 仅在 TRACK 中调用，
-           此处手动续期，避免有效色块被误判为超时 */
-        if (blog.data[2] > 0 && blog.data[3] > 0)
-            g_vtrack.last_blob_ms = (uint32_t)timestamp_ms;
+        /* 停车监视 + 微调修正（色块偏移 > 死区时小幅旋转对准） */
+        VisualTrack_StopMonitor();
         break;
 
     case STATE_REMOTE:
-        /* 遥控模式：WASD 闭环 yaw rate + 开环前进 */
+        /* 遥控模式：WASD 开环（等陀螺仪就绪后改闭环） */
         {
-            float wz_corrected = GyroYaw_Update(remote_wz);
-            SpeedDistribution(wz_corrected, remote_vx);
+            SpeedDistribution(remote_wz, remote_vx);
         }
         break;
 
     default:
-        /* 未知状态，回 IDLE */
+        /* 未知状态，停车并回 IDLE */
+        Motors_Stop();
         state = STATE_IDLE;
         break;
     }
 
     /* ---- 3. 状态转移判断 ---- */
-    {
+    
         int blob_valid = (blog.data[2] > 0 && blog.data[3] > 0);
         int blob_area  = blob_valid ? (blog.data[2] * blog.data[3]) : 0;
 
@@ -279,9 +275,15 @@ int main(void)
             break;
 
         case STATE_TRACK:
+            /* 色块丢失超时且缓降完成 → 重新搜索 */
+            if (g_vtrack.timed_out)
+            {
+                g_vtrack.timed_out = 0;  /* 消费标志 */
+                state = STATE_SPIN_SEARCH;
+            }
             /* 色块面积达标 → 停车监视 */
-            if (blob_area >= STOP_AREA_THRESHOLD)
-                state = STATE_STOP_MONITOR;
+            // else if (blob_area >= STOP_AREA_THRESHOLD)
+            //     state = STATE_STOP_MONITOR;
             break;
 
         case STATE_STOP_MONITOR:
@@ -296,39 +298,39 @@ int main(void)
         default:
             break;
         }
-    }
+    
 
     /* ---- 4. PID 调参方波（仅在 IDLE 状态下生效） ---- */
-    if (state == STATE_IDLE)
-    {
-        static float base_speed[4];
-        static uint8_t base_saved = 0;
+    // if (state == STATE_IDLE)
+    // {
+    //     static float base_speed[4];
+    //     static uint8_t base_saved = 0;
 
-        /* 首次进入时记录初值 */
-        if (!base_saved) {
-            base_speed[0] = MotorA.speed_set;
-            base_speed[1] = MotorB.speed_set;
-            base_speed[2] = MotorC.speed_set;
-            base_speed[3] = MotorD.speed_set;
-            base_saved = 1;
-        }
+    //     /* 首次进入时记录初值 */
+    //     if (!base_saved) {
+    //         base_speed[0] = MotorA.speed_set;
+    //         base_speed[1] = MotorB.speed_set;
+    //         base_speed[2] = MotorC.speed_set;
+    //         base_speed[3] = MotorD.speed_set;
+    //         base_saved = 1;
+    //     }
 
-        /* 每 10s 切换：偶数十秒 → 初值，奇数十秒 → 置零 */
-        if ((timestamp_ms / 10000) % 2) {
-            MotorA.speed_set = 0;
-            MotorB.speed_set = 0;
-            MotorC.speed_set = 0;
-            MotorD.speed_set = 0;
-        } else {
-            MotorA.speed_set = base_speed[0];
-            MotorB.speed_set = base_speed[1];
-            MotorC.speed_set = base_speed[2];
-            MotorD.speed_set = base_speed[3];
-        }
-    }
+    //     /* 每 10s 切换：偶数十秒 → 初值，奇数十秒 → 置零 */
+    //     if ((timestamp_ms / 10000) % 2) {
+    //         MotorA.speed_set = 0;
+    //         MotorB.speed_set = 0;
+    //         MotorC.speed_set = 0;
+    //         MotorD.speed_set = 0;
+    //     } else {
+    //         MotorA.speed_set = base_speed[0];
+    //         MotorB.speed_set = base_speed[1];
+    //         MotorC.speed_set = base_speed[2];
+    //         MotorD.speed_set = base_speed[3];
+    //     }
+    // }
 
     /* ---- 5. Tuner: 串口命令 + CSV 上报（所有状态，保持调参通道） ---- */
-    // Tuner_SendData();
+    Tuner_SendData();
     Tuner_ProcessCommand();
 
     HAL_Delay(20);  /* ~50Hz 主循环，匹配摄像头帧率 */
@@ -391,12 +393,38 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
   {
     /* HAL 已将收到的字节写入 hal_rx_byte，直接推入 FIFO 即可 */
     Tuner_OnRxByte(*Tuner_GetRxBytePtr());
+    __HAL_UART_CLEAR_OREFLAG(huart);  /* 预防 ORE：在重新使能前清除可能已置位的过载标志 */
     HAL_UART_Receive_IT(&huart1, Tuner_GetRxBytePtr(), 1);
   }
-  if (huart->Instance == USART2)
+  else if (huart->Instance == USART2)
   {
-    Pto_Data_Receive(rx_byte);                 // ????
-    HAL_UART_Receive_IT(&huart2, &rx_byte, 1); // ???
+    Pto_Data_Receive(rx_byte);
+    __HAL_UART_CLEAR_OREFLAG(huart);  /* 预防 ORE：在重新使能前清除可能已置位的过载标志 */
+    HAL_UART_Receive_IT(&huart2, &rx_byte, 1);
+  }
+}
+
+/**
+  * @brief  UART 错误回调：恢复 ORE 导致的接收中断失活
+  * @note   HAL 在检测到 Overrun Error 时会调用 UART_EndRxTransfer()
+  *         永久禁用 RXNE 中断，弱定义 ErrorCallback 不做任何事。
+  *         此实现检测 ORE 后清除标志并重新启动中断接收。
+  * @param  huart: UART handle
+  * @retval None
+  */
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->ErrorCode & HAL_UART_ERROR_ORE)
+  {
+    __HAL_UART_CLEAR_OREFLAG(huart);
+    if (huart->Instance == USART1)
+    {
+      HAL_UART_Receive_IT(&huart1, Tuner_GetRxBytePtr(), 1);
+    }
+    else if (huart->Instance == USART2)
+    {
+      HAL_UART_Receive_IT(&huart2, &rx_byte, 1);
+    }
   }
 }
 /* USER CODE END 4 */

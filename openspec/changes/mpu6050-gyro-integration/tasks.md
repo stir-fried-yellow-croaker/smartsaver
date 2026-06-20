@@ -24,19 +24,19 @@
 
 ## 4. Main loop integration (Core/Src/main.c)
 
-- [x] 4.1 新增 `#include "mpu6050.h"` 和 `#include "gyro_control.h"`
-- [x] 4.2 在 `main()` 初始化阶段（`VisualTrack_Init()` 之后）调用 `MPU6050_Init()` 和 `GyroYaw_Init()`
-- [x] 4.3 主循环最前面新增 `MPU6050_Read_All(&mpu_data)`（IMU 数据刷新，Pto_Loop() 之前）
-- [x] 4.4 SPIN_SEARCH 调度器改为：`wz_corrected = GyroYaw_Update(SPIN_WZ); SpeedDistribution(wz_corrected, 0.0f)`
-- [x] 4.5 REMOTE 调度器改为：`wz_corrected = GyroYaw_Update(remote_wz); SpeedDistribution(wz_corrected, remote_vx)`
-- [x] 4.6 实现倾覆检测逻辑（3 连续采样确认，非 IDLE 状态下），触发时调用 `HALT` 等效停车 + 串口报警
-- [x] 4.7 新增 `mpu_data` 全局变量（或确认其已在 mpu6050.c 中定义并 extern 到 main.c）
+- [ ] 4.1 新增 `#include "mpu6050.h"` 和 `#include "gyro_control.h"`
+- [ ] 4.2 在 `main()` 初始化阶段（`VisualTrack_Init()` 之后）调用 `MPU6050_Init()` 和 `GyroYaw_Init()`
+- [ ] 4.3 主循环最前面新增 `MPU6050_Read_All(&mpu_data)`（IMU 数据刷新，Pto_Loop() 之前）
+- [ ] 4.4 SPIN_SEARCH 调度器改为：`wz_corrected = GyroYaw_Update(SPIN_WZ); SpeedDistribution(wz_corrected, 0.0f)`
+- [ ] 4.5 REMOTE 调度器改为：`wz_corrected = GyroYaw_Update(remote_wz); SpeedDistribution(wz_corrected, remote_vx)`
+- [ ] 4.6 实现倾覆检测逻辑（3 连续采样确认，非 IDLE 状态下），触发时调用 `HALT` 等效停车 + 串口报警
+- [ ] 4.7 新增 `mpu_data` 全局变量（或确认其已在 mpu6050.c 中定义并 extern 到 main.c）
 
 ## 5. Serial command (UserDrivers/Tuner/llm-pid-tuner.c)
 
-- [x] 5.1 新增 `GYRO` 命令：输出 Gx/Gy/Gz、Roll/Pitch、Temperature 到 USART1
-- [x] 5.2 在 `STATE` 命令输出中追加陀螺仪 Gz 信息（当非 REMOTE 状态时）
-- [x] 5.3 新增 `extern MPU6050_Data mpu_data` 声明（或包含 mpu6050.h）
+- [ ] 5.1 新增 `GYRO` 命令：输出 Gx/Gy/Gz、Roll/Pitch、Temperature 到 USART1
+- [ ] 5.2 在 `STATE` 命令输出中追加陀螺仪 Gz 信息（当非 REMOTE 状态时）
+- [ ] 5.3 新增 `extern MPU6050_Data mpu_data` 声明（或包含 mpu6050.h）
 
 ## 6. Integration validation
 

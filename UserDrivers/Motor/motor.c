@@ -115,7 +115,7 @@ void Init_All_Motors(void)
   // stop_all_motors();
   MotorA.PidInit(&MotorA, DELTA, 8400 - 1, 4200 - 1, 60.f, 20.f, 0.0f);
   MotorB.PidInit(&MotorB, DELTA, 8400 - 1, 4200 - 1, 58.f, 15.5f, 0.04f);
-  MotorC.PidInit(&MotorC, DELTA, 8400 - 1, 4200 - 1, 50.7f, 20.f, 0.04f);
+  MotorC.PidInit(&MotorC, DELTA, 8400 - 1, 4200 - 1, 60.7f, 20.f, 0.04f);
   MotorD.PidInit(&MotorD, DELTA, 8400 - 1, 4200 - 1, 50.0f, 20.f, 0.0f);
 }
 /**
@@ -146,4 +146,23 @@ void Motor_Driver(Motor *motor, float pwm_value)
     HAL_GPIO_WritePin(motor->port2, motor->pin2, GPIO_PIN_RESET);
   }
   __HAL_TIM_SET_COMPARE(motor->htim_pwm, motor->channel, fabs(pwm_value));
+}
+
+/**
+ * @brief  紧急停止所有电机——同时归零 speed_set（堵 ISR PID）和 PWM（立即断供）
+ * @note   消除主循环与 TIM7 ISR 之间的竞态窗口：
+ *         speed_set = 0 → 下个 ISR tick 时 PID_Calc 输出 0
+ *         Motor_Driver(0) → 不等 ISR，立即切断 PWM
+ */
+void Motors_Stop(void)
+{
+    MotorA.speed_set = 0.0f;
+    MotorB.speed_set = 0.0f;
+    MotorC.speed_set = 0.0f;
+    MotorD.speed_set = 0.0f;
+
+    Motor_Driver(&MotorA, 0);
+    Motor_Driver(&MotorB, 0);
+    Motor_Driver(&MotorC, 0);
+    Motor_Driver(&MotorD, 0);
 }

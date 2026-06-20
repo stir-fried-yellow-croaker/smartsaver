@@ -6,6 +6,7 @@
 
 #include "visual_track.h"
 #include "llm-pid-tuner.h"
+#include <math.h>
 #include <string.h>
 
 /* ===========================================================================
@@ -14,8 +15,8 @@
  */
 
 /* 外环 PID 参数（独立于电机速度环 kp/ki/kd，后者在 llm-pid-tuner.c 定义） */
-float v_p = 1.0f; /* 位置环比例系数 */
-float v_i = 0.2f; /* 位置环积分系数 */
+float v_p = 0.6f; /* 位置环比例系数 */
+float v_i = 0.f; /* 位置环积分系数 */
 float v_d = 0.0f; /* 位置环微分系数 */
 
 /* 视觉追踪全局状态 */
@@ -97,58 +98,39 @@ void VisualTrack_Update(void)
         /* ---- 2. 计算归一化误差 ---- */
         g_vtrack.error_px = (float)(IMG_CENTER_X - g_vtrack.blob_center_x);
         g_vtrack.error_norm = g_vtrack.error_px / (float)IMG_HALF_W;
-        // 开环，测试用
-        //  if (g_vtrack.error_px>0.4)
-        //  {
-        //      Motor_Driver(&MotorA, -2100.f);
-        //      Motor_Driver(&MotorB, 2100.f);
-        //      Motor_Driver(&MotorC, 2100.f);
-        //      Motor_Driver(&MotorD, 2100.f);
-        //  }
-        //  else if (g_vtrack.error_px < (-0.4))
-        //  {
-        //      Motor_Driver(&MotorA, 2100.f);
-        //      Motor_Driver(&MotorB, -2100.f);
-        //      Motor_Driver(&MotorC, -2100.f);
-        //      Motor_Driver(&MotorD, -2100.f);
-        //  }
-        //  else
-        //  {
-        //      Motor_Driver(&MotorA, 0);
-        //      Motor_Driver(&MotorB, 0);
-        //      Motor_Driver(&MotorC, 0);
-        //      Motor_Driver(&MotorD, 0);
-        //  }
 
         /* ---- 3. 外环 POSITION 式 PID（像素值，set=320, now=blob_center_x）---- */
         g_vtrack.output_wz = PID_Calc(&g_vtrack.pid, g_vtrack.blob_center_x,
                                       (float)IMG_CENTER_X);
 
-        /* 更新时间戳 */
+        /* 更新时间戳，清除超时标志 */
         g_vtrack.last_blob_ms = timestamp_ms;
+        g_vtrack.timed_out = 0;
     }
     else
     {
-        /* ---- 4. 色块丢失：超时处理 ---- */
+        /* ---- 6. 色块丢失：超时处理 ---- */
         if (!VisualTrack_BlobIsFresh())
         {
-            /* 超时：缓降 wz 并清零积分（防积分饱和） */
+            /* 超时：缓降 wz + vx，通过 SpeedDistribution 写入 speed_set */
             g_vtrack.output_wz = ramp_to_zero(g_vtrack.output_wz, 5.0f);
-            // g_vtrack.pid.Iout = 0.0f;
-            // MotorA.speed_set = 0.0f;
-            // MotorB.speed_set = 0.0f;
-            // MotorC.speed_set = 0.0f;
-            // MotorD.speed_set = 0.0f;
-            Motor_Driver(&MotorA, 0);
-            Motor_Driver(&MotorB, 0);
-            Motor_Driver(&MotorC, 0);
-            Motor_Driver(&MotorD, 0);
+            g_vtrack.output_vx = ramp_to_zero(g_vtrack.output_vx, 5.0f);
+            SpeedDistribution(g_vtrack.output_wz, g_vtrack.output_vx);
+
+            /* 清零积分防饱和 */
+            g_vtrack.pid.Iout = 0.0f;
+
+            /* 缓降完成后置 timed_out 标志 → 状态机切回 SPIN_SEARCH */
+            if (fabsf(g_vtrack.output_wz) < 1.0f && fabsf(g_vtrack.output_vx) < 1.0f)
+            {
+                g_vtrack.timed_out = 1;
+            }
             return;
         }
-        /* 未超时：保持上一次输出 */
+        /* 未超时：保持上一次 output_wz/output_vx，继续由末尾 SpeedDistribution 输出 */
     }
 
-    /* ---- 5. 差速分配 ---- */
+    /* ---- 7. 差速分配：外环 PID 输出写入电机 speed_set ---- */
     SpeedDistribution(g_vtrack.output_wz, g_vtrack.output_vx);
 }
 
@@ -161,87 +143,29 @@ uint8_t VisualTrack_BlobIsFresh(void)
 }
 
 /**
- * @brief  差速驱动：将 wz/vx 分解到四个电机的 speed_set
- *
- * 轮组布局（参考 Init_All_Motors / motor.c）：
- *   MotorA = 左前（TIM3, CH2）  MotorB = 右前（TIM4, CH3）
- *   MotorC = 左后（TIM1, CH1）  MotorD = 右后（TIM8, CH4）
- *
- * 差速公式：
- *   left  =  vx + wz
- *   right =  vx - wz
- *
- * 符号约定（需实车验证）：
- *   当前默认 setpointA=+100, setpointB=+100, setpointC=-100, setpointD=+100
- *   推测 MotorC 正向为反转。这里统一用 left_speed / right_speed
- *   并沿用原有的符号模式。
- *
- *   ⚠️ 首次使用时用小 wz（~10 rpm）测试方向是否正确，
- *      如果方向反了，交换 A/B/C/D 的正负号。
+ * @brief  差速驱动：wz/vx → 四电机 speed_set
+ * @note   MotorA(左前) MotorB(右前) MotorC(左后) MotorD(右后)
+ *         left = vx - wz, right = vx + wz
+ *         MotorC 取反（物理接线差异）
+ *         ⚠️ 符号方向需实车验证：用小 wz(~10rpm) 测试，方向反则调换符号
  */
 void SpeedDistribution(float wz, float vx)
 {
     const float MAX_SPEED = 150.0f;
 
-    float left_speed = vx + wz;
-    float right_speed = vx - wz;
+    float left_speed = vx - wz;
+    float right_speed = vx + wz;
 
     /* 限幅 */
-    if (left_speed > MAX_SPEED)
-        left_speed = MAX_SPEED;
-    if (left_speed < -MAX_SPEED)
-        left_speed = -MAX_SPEED;
-    if (right_speed > MAX_SPEED)
-        right_speed = MAX_SPEED;
-    if (right_speed < -MAX_SPEED)
-        right_speed = -MAX_SPEED;
+    if (left_speed > MAX_SPEED)   left_speed = MAX_SPEED;
+    if (left_speed < -MAX_SPEED)  left_speed = -MAX_SPEED;
+    if (right_speed > MAX_SPEED)  right_speed = MAX_SPEED;
+    if (right_speed < -MAX_SPEED) right_speed = -MAX_SPEED;
 
-    /*
-     * 写入全局 setpoint 变量（llm-pid-tuner.c 定义）。
-     * TIM7 ISR 下一 tick 读取 MotorX.speed_set 时生效。
-     *
-     * 符号逻辑沿用原有 SpeedCal() 的思路：
-     *   MotorA.speed =  wz;  MotorB.speed = -wz;
-     *   MotorC.speed =  wz;  MotorD.speed = -wz;
-     *
-     * 即：MotorB 和 MotorD 取反。
-     *
-     * 对于 vx 分量：沿用原始 setpoint 的符号约定
-     *   setpointA=+100（正=前进）, setpointB=+100（正=前进）
-     *   setpointC=-100（负=前进）, setpointD=+100（正=前进）
-     *
-     * 总结：
-     *   MotorA.speed_set =  vx + wz    (左前)
-     *   MotorB.speed_set =  vx - wz    (右前 — 因为 right_speed sign 被抵消？)
-     *
-     *   让我们重新推导。原始 SpeedCal() 中：
-     *     MotorA.speed =  wz    → A 正向 = 左转前进方向（wz > 0 时 MotorA 正转）
-     *     MotorB.speed = -wz    → B 反向 = 右转时倒转（wz > 0 时 MotorB 反转）
-     *     MotorC.speed =  wz    → C 正向 = 左转前进方向
-     *     MotorD.speed = -wz    → D 反向
-     *
-     *   所以：左轮(A/C) 正转 + 右轮(B/D) 反转 = 左转 ✓
-     *
-     *   对于前进(vx)：所有轮子正转。
-     *   从默认值看：setpointA/B/D = +100, setpointC = -100
-     *   意味着 MotorC 需要负值才前进（物理接线不同）。
-     *
-     *   因此分配如下（以 MotorC 特殊处理）：
-     */
-    MotorA.speed_set = left_speed;
-    MotorB.speed_set = right_speed; /* B 的 pwm 输出正对应 forward */
-    MotorC.speed_set = -left_speed; /* C 需要取反（物理接线原因） */
-    MotorD.speed_set = right_speed; /* D 需要取反（与 B 对称） */
-
-    /*
-     * 注意：上方的符号假设需要实车验证。
-     * 如果车轮转向不对，最可能的修正方案：
-     *   方案1: 交换 setpointC / setpointD 的符号
-     *   方案2: 交换 setpointA / setpointB 的符号
-     *   方案3: 交换 left_speed / right_speed 的公式
-     *
-     * 请在安全环境下用小 wz 值测试！
-     */
+    MotorA.speed_set =  left_speed;
+    MotorB.speed_set =  right_speed;
+    MotorC.speed_set = -left_speed;
+    MotorD.speed_set =  right_speed;
 }
 
 /**
@@ -260,5 +184,30 @@ void VisualTrack_Disable(void)
     g_vtrack.enabled = 0;
     g_vtrack.output_wz = 0.0f;
     g_vtrack.pid.Iout = 0.0f;
+    Motors_Stop();
+}
+
+/**
+ * @brief  STOP_MONITOR 状态下微调修正
+ * @note   不使用 PID（避免积分饱和），用固定小幅度旋转修正
+ *         色块偏移 > STOP_DEADBAND_PX 时以 STOP_TRIM_WZ 微调
+ *         偏差在死区内或色块丢失时停车（仅设 speed_set=0）
+ */
+void VisualTrack_StopMonitor(void)
+{
+    if (blog.data[2] > 0 && blog.data[3] > 0)
+    {
+        g_vtrack.last_blob_ms = timestamp_ms;  /* 续期，供状态机判断超时 */
+
+        float center_err = IMG_CENTER_X - (float)blog.data[4];
+        if (fabsf(center_err) > (float)STOP_DEADBAND_PX)
+        {
+            float wz_trim = (center_err > 0.0f ? 1.0f : -1.0f) * STOP_TRIM_WZ;
+            SpeedDistribution(wz_trim, 0.0f);
+            return;
+        }
+    }
+
+    /* 死区内或色块丢失 → 清零 speed_set */
     MotorA.speed_set = MotorB.speed_set = MotorC.speed_set = MotorD.speed_set = 0.0f;
 }

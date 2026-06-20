@@ -182,7 +182,7 @@ def process_blobs(img,img_display, blobs, color):
     pto_blog_data = pack_yb_protocol(1, x, y, w, h, cx, cy)
     print(x,y,w,h,cx, cy)
     uart.send(pto_blog_data)
-#    print(pto_blog_data)
+
 
 
 #    #
@@ -251,6 +251,7 @@ def draw_fps(img, fps):
 def main():
     global closest_line
     global display_line
+    blob_was_detected = False
     try:
         # 初始化设备 / Initialize devices
         sensor = init_sensor()
@@ -272,11 +273,13 @@ def main():
             blobs = img.find_blobs([threshold], merge=True)
             if blobs:
                 process_blobs(img,img_display, blobs, detect_color)
-
-            else:
+                blob_was_detected = True
+            elif blob_was_detected:
                 # 如果没有检测到色块，发送停车命令
                 stop_data = pack_yb_protocol(1, 0, 0, 0, 0, 0, 0)
                 uart.send(stop_data)
+                print(stop_data)
+                blob_was_detected = False
 
             fps = clock.fps()
             draw_fps(img, fps)

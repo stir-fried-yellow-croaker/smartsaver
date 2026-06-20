@@ -34,7 +34,7 @@
 
 #include "llm-pid-tuner.h"
 #include "visual_track.h"
-#include "mpu6050.h"
+// #include "mpu6050.h"  /* 暂时不用陀螺仪 */
 #include "usart.h"
 
 #include <stdarg.h>
@@ -552,11 +552,11 @@ static void parse_command(char *cmd)
         int blob_valid = (blog.data[2] > 0 && blog.data[3] > 0);
         int blob_area = blob_valid ? (blog.data[2] * blog.data[3]) : 0;
         if (state == 6)
-            send_fmt("# State: %s (val=%u) VX:%.0f WZ:%.0f Gz:%.1f °/s\r\n",
-                     name, state, remote_vx, remote_wz, mpu_data.Gz);
+            send_fmt("# State: %s (val=%u) VX:%.0f WZ:%.0f\r\n",
+                     name, state, remote_vx, remote_wz);
         else
-            send_fmt("# State: %s (val=%u) Blob: valid=%d area=%d  Gz=%.1f °/s\r\n",
-                     name, state, blob_valid, blob_area, mpu_data.Gz);
+            send_fmt("# State: %s (val=%u) Blob: valid=%d area=%d\r\n",
+                     name, state, blob_valid, blob_area);
     }
     /* ====== r：进入遥控模式 ====== */
     else if (strcmp(cmd, "r") == 0)
@@ -610,13 +610,13 @@ static void parse_command(char *cmd)
             send_fmt("# VX:%.0f WZ:%.0f\r\n", remote_vx, remote_wz);
         }
     }
-    /* ====== GYRO：输出陀螺仪实时数据 ====== */
-    else if (strcmp(cmd, "GYRO") == 0)
-    {
-        send_fmt("# Gyro: Gx=%.1f Gy=%.1f Gz=%.1f °/s  Roll=%.1f Pitch=%.1f °  Temp=%.1f °C\r\n",
-                 mpu_data.Gx, mpu_data.Gy, mpu_data.Gz,
-                 mpu_data.Roll, mpu_data.Pitch, mpu_data.Temperature);
-    }
+    // /* ====== GYRO：输出陀螺仪实时数据 ====== */
+    // else if (strcmp(cmd, "GYRO") == 0)
+    // {
+    //     send_fmt("# Gyro: Gx=%.1f Gy=%.1f Gz=%.1f °/s  Roll=%.1f Pitch=%.1f °  Temp=%.1f °C\r\n",
+    //              mpu_data.Gx, mpu_data.Gy, mpu_data.Gz,
+    //              mpu_data.Roll, mpu_data.Pitch, mpu_data.Temperature);
+    // }
     /* ====== STATUS ====== */
     {
         if (tuner_motor == 'V')

@@ -41,7 +41,5 @@ smartsaver\llm-pid-tuner.o: ../UserDrivers/PID/pid.h
 smartsaver\llm-pid-tuner.o: ../Core/Inc/tim.h
 smartsaver\llm-pid-tuner.o: ../UserDrivers/VisualTrack/visual_track.h
 smartsaver\llm-pid-tuner.o: ../UserDrivers/APP/yb_protocol.h
-smartsaver\llm-pid-tuner.o: ../UserDrivers/MPU6050/mpu6050.h
-smartsaver\llm-pid-tuner.o: ../UserDrivers/I2C/I2C.h
 smartsaver\llm-pid-tuner.o: ../Core/Inc/usart.h
 smartsaver\llm-pid-tuner.o: D:\Keil5\ARM\ARMCC\Bin\..\include\stdarg.h
