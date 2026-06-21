@@ -30,8 +30,8 @@
 #include "motor.h"
 #include "llm-pid-tuner.h"
 #include "visual_track.h"
-// #include "mpu6050.h"    /* 暂时不用陀螺仪，注释掉 */
-// #include "gyro_control.h"
+#include "mpu6050.h"    /* 暂时不用陀螺仪，注释掉 */
+#include "gyro_control.h"
 #include <math.h>
 /* USER CODE END Includes */
 
@@ -75,7 +75,7 @@
 #define STATE_STOP_MONITOR  STATE_GRABE_BALL
 
 /* 状态机可调参数 */
-#define SPIN_WZ             40.0f   /* 原地旋转目标 yaw rate (°/s)，正值=左转，gyro PID 闭环 */
+#define SPIN_WZ             70.0f   /* 原地旋转目标 yaw rate (°/s)，正值=左转，gyro PID 闭环 */
 #define STOP_AREA_THRESHOLD 5000    /* 停车面积阈值 (像素²)，待实车标定 */
 
 /* 色块面积辅助宏 */
@@ -103,6 +103,7 @@ BLOG blog;
 float a,b,c,d;
 Motor MotorA, MotorB, MotorC, MotorD;
 extern VisualTrack g_vtrack;
+extern MPU6050_Data mpu_data;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -167,8 +168,8 @@ int main(void)
   Init_All_Motors();
   Tuner_Init();
   VisualTrack_Init();
-  // MPU6050_Init();   /* 暂时不用陀螺仪 */
-  // GyroYaw_Init();
+  MPU6050_Init();  
+  GyroYaw_Init();
   /* 清除 MX_TIM7_Init() 遗留的 UG 事件 UIF 标志，再启动 TIM7 中断 */
   __HAL_TIM_CLEAR_FLAG(&htim7, TIM_FLAG_UPDATE);
   HAL_TIM_Base_Start_IT(&htim7);
@@ -187,7 +188,7 @@ int main(void)
   while (1)
   {
     /* ---- 0. 读取 IMU 数据（所有状态，最先执行） ---- */
-    // MPU6050_Read_All(&mpu_data);
+    MPU6050_Read_All(&mpu_data);
 
     /* ---- 0b. 倾覆检测（非 IDLE 状态下，连续 3 采样确认） ---- */
     // if (state != STATE_IDLE)
@@ -330,10 +331,10 @@ int main(void)
     // }
 
     /* ---- 5. Tuner: 串口命令 + CSV 上报（所有状态，保持调参通道） ---- */
-    Tuner_SendData();
+    // Tuner_SendData();
     Tuner_ProcessCommand();
 
-    HAL_Delay(20);  /* ~50Hz 主循环，匹配摄像头帧率 */
+    HAL_Delay(IMU_SAMPLE_PERIOD_MS);  /* 主循环频率，由 mpu6050.h 统一定义 */
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */

@@ -43,4 +43,7 @@ smartsaver\main.o: ../UserDrivers/PID/pid.h
 smartsaver\main.o: ../UserDrivers/Motor/motor.h
 smartsaver\main.o: ../UserDrivers/Tuner/llm-pid-tuner.h
 smartsaver\main.o: ../UserDrivers/VisualTrack/visual_track.h
+smartsaver\main.o: ../UserDrivers/MPU6050/mpu6050.h
+smartsaver\main.o: ../UserDrivers/I2C/I2C.h
+smartsaver\main.o: ../UserDrivers/GyroControl/gyro_control.h
 smartsaver\main.o: D:\Keil5\ARM\ARMCC\Bin\..\include\math.h

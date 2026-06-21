@@ -62,19 +62,19 @@ void MPU6050_Read_All(MPU6050_Data *data)
     data->Gy = gy / 131.0f;
     data->Gz = gz / 131.0f;
 
-    // 简单计算姿态
-    if(data->Az != 0) {
-        data->Roll = (data->Ay / data->Az) * 57.3f;  // 近似arctan
-    } else {
-        data->Roll = 0;
-    }
-    data->Pitch = -data->Ax * 57.3f;
+    // 姿态角（atan2f 硬件 FPU 计算，无小角度近似误差）
+    data->Roll  = atan2f(data->Ay, data->Az) * 57.29578f;
+    data->Pitch = atan2f(-data->Ax, sqrtf(data->Ay * data->Ay + data->Az * data->Az)) * 57.29578f;
+
+    // Yaw 陀螺仪积分（欧拉法，无磁力计修正，长期会漂移）
+    data->Yaw += data->Gz * (IMU_SAMPLE_PERIOD_MS / 1000.0f);
 }
 
 // ---- 内联辅助 getter ----
 float MPU6050_GetGz(void)   { return mpu_data.Gz; }
 float MPU6050_GetRoll(void) { return mpu_data.Roll; }
 float MPU6050_GetPitch(void){ return mpu_data.Pitch; }
+float MPU6050_GetYaw(void)  { return mpu_data.Yaw; }
 
 // I2C基础函数
 static void Write_Byte(uint8_t reg, uint8_t data)

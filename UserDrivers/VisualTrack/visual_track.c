@@ -15,9 +15,9 @@
  */
 
 /* 外环 PID 参数（独立于电机速度环 kp/ki/kd，后者在 llm-pid-tuner.c 定义） */
-float v_p = 0.6f; /* 位置环比例系数 */
+float v_p = 0.3f; /* 位置环比例系数 */
 float v_i = 0.f; /* 位置环积分系数 */
-float v_d = 0.0f; /* 位置环微分系数 */
+float v_d = 0.f; /* 位置环微分系数 */
 
 /* 视觉追踪全局状态 */
 VisualTrack g_vtrack;

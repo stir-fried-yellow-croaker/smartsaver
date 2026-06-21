@@ -70,14 +70,14 @@ void Motor_Encoder_Update(Motor *motor)
   motor->encoder.lastCount = motor->encoder.currentCount;                             // 保留旧值
   motor->encoder.currentCount = __HAL_TIM_GET_COUNTER(motor->htim_encoder);           // 获取当前值
   motor->encoder.deltaCount = motor->encoder.currentCount - motor->encoder.lastCount; // 计算差值
-  //  16 位溢出/下溢补偿
-  if (motor->encoder.deltaCount > 10000)
+  //  16 位溢出/下溢补偿（ARR=65535，周期=65536）
+  if (motor->encoder.deltaCount > 32768)
   {
-    motor->encoder.deltaCount -= 20000;
+    motor->encoder.deltaCount -= 65536;
   }
-  else if (motor->encoder.deltaCount < -10000)
+  else if (motor->encoder.deltaCount < -32768)
   {
-    motor->encoder.deltaCount += 20000;
+    motor->encoder.deltaCount += 65536;
   }
 }
 /**
@@ -115,7 +115,7 @@ void Init_All_Motors(void)
   // stop_all_motors();
   MotorA.PidInit(&MotorA, DELTA, 8400 - 1, 4200 - 1, 60.f, 20.f, 0.0f);
   MotorB.PidInit(&MotorB, DELTA, 8400 - 1, 4200 - 1, 58.f, 15.5f, 0.04f);
-  MotorC.PidInit(&MotorC, DELTA, 8400 - 1, 4200 - 1, 60.7f, 20.f, 0.04f);
+  MotorC.PidInit(&MotorC, DELTA, 8400 - 1, 4200 - 1, 60.7f, 22.f, 0.04f);
   MotorD.PidInit(&MotorD, DELTA, 8400 - 1, 4200 - 1, 50.0f, 20.f, 0.0f);
 }
 /**
