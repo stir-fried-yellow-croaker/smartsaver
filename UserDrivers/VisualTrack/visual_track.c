@@ -106,6 +106,7 @@ void VisualTrack_Update(void)
         /* 更新时间戳，清除超时标志 */
         g_vtrack.last_blob_ms = timestamp_ms;
         g_vtrack.timed_out = 0;
+        g_vtrack.output_vx = VISUAL_VX_DEFAULT;
     }
     else
     {

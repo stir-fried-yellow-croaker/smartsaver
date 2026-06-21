@@ -48,7 +48,7 @@ extern "C" {
  */
 #define VISUAL_WZ_MAX       25.0f   /* wz 最大角速度 (rpm) */
 #define VISUAL_WZ_MAX_IOUT  12.5f   /* 积分输出限幅 (rpm) */
-#define VISUAL_VX_DEFAULT   0.0f   /* 默认前进速度 (rpm)，前进着跟踪 */
+#define VISUAL_VX_DEFAULT   50.0f   /* 默认前进速度 (rpm)，前进着跟踪 */
 
 /* ---------------------------------------------------------------------------
  * STOP_MONITOR 微调

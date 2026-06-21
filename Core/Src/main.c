@@ -272,7 +272,11 @@ int main(void)
         case STATE_SPIN_SEARCH:
             /* 检测到有效色块 → 开始追踪 */
             if (blob_valid)
-                state = STATE_TRACK;
+            {
+              state = STATE_TRACK;
+              g_vtrack.timed_out = 1;
+            }
+
             break;
 
         case STATE_TRACK:

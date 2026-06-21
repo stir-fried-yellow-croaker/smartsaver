@@ -33,6 +33,28 @@ integral = 0
 closest_line = None
 display_line = None
 
+# ---------------------------------------------------------------------------
+# Blob 时序滤波（EMA 指数滑动平均）— 减轻远距离色块帧间抖动
+# ---------------------------------------------------------------------------
+EMA_ALPHA_POS  = 0.6     # 位置平滑系数（cx/cy），0.6=快速响应，建议 0.5~0.7
+EMA_ALPHA_SIZE = 0.0     # 尺寸平滑系数（w/h），0.0=不过滤（面积直接跟 raw）
+GAUSSIAN_KERNEL = 1      # 高斯模糊核大小（1=关闭, 2=轻度, 3=更强）。K230 软卷积太慢，默认关
+
+_ema_cx = 0.0
+_ema_cy = 0.0
+_ema_initialized = False
+
+def ema_smooth(new_val: float, prev_val: float, alpha: float) -> float:
+    """单变量 EMA 指数滑动平均"""
+    return alpha * new_val + (1.0 - alpha) * prev_val
+
+def ema_reset():
+    """重置 EMA 状态（色块丢失后重新捕获时调用）"""
+    global _ema_cx, _ema_cy, _ema_initialized
+    _ema_cx = 0.0
+    _ema_cy = 0.0
+    _ema_initialized = False
+
 def scale_coordinates(func_id: int, data_tuple, target_resolution="640x480"):
     # 声明全局变量
     # (Declare global variables)
@@ -168,16 +190,35 @@ def process_blobs(img,img_display, blobs, color):
 
     # 找出面积最大的色块
     largest_blob = max(blobs, key=lambda b: b[4])
-    #
+
     x = largest_blob[0]
     y = largest_blob[1]
     w = largest_blob[2]
     h = largest_blob[3]
     cx = largest_blob[5]
     cy = largest_blob[6]
-    # 只绘制最大的色块
-    img.draw_rectangle(largest_blob[0:4], color=color, thickness=4)
-    img.draw_cross(largest_blob[0] + largest_blob[2]//2, largest_blob[1] + largest_blob[3]//2, color=color, thickness=2)
+
+    # ---- EMA 时序平滑：只滑 cx/cy（位置），w/h 跟 raw（面积零延迟）----
+    global _ema_cx, _ema_cy, _ema_initialized
+    if not _ema_initialized:
+        _ema_cx = float(cx)
+        _ema_cy = float(cy)
+        _ema_initialized = True
+    else:
+        _ema_cx = ema_smooth(float(cx), _ema_cx, EMA_ALPHA_POS)
+        _ema_cy = ema_smooth(float(cy), _ema_cy, EMA_ALPHA_POS)
+
+    # 用平滑后的位置 + raw 尺寸覆盖原始坐标
+    cx = int(round(_ema_cx))
+    cy = int(round(_ema_cy))
+    # w/h 保持 raw，不经过 EMA
+    x  = cx - w // 2
+    y  = cy - h // 2
+
+    # 只绘制最大的色块（使用平滑后的坐标）
+    img.draw_rectangle([x, y, w, h], color=color, thickness=4)
+    img.draw_cross(cx, cy, color=color, thickness=2)
+
     x, y, w, h, cx, cy = scale_coordinates(1,(x, y, w, h, cx, cy))
     pto_blog_data = pack_yb_protocol(1, x, y, w, h, cx, cy)
     print(x,y,w,h,cx, cy)
@@ -269,17 +310,23 @@ def main():
             clock.tick()
             img = sensor.snapshot(chn=CAM_CHN_ID_1)
             img_display = sensor.snapshot(chn=CAM_CHN_ID_0)
+
+            # ---- 高斯模糊预处理：平滑像素边界，减少远距离阈值 flicker ----
+            if GAUSSIAN_KERNEL > 1:
+                img.gaussian(GAUSSIAN_KERNEL)
+
             # 检测指定颜色 / Detect specified color
             blobs = img.find_blobs([threshold], merge=True)
             if blobs:
                 process_blobs(img,img_display, blobs, detect_color)
                 blob_was_detected = True
             elif blob_was_detected:
-                # 如果没有检测到色块，发送停车命令
+                # 如果没有检测到色块，发送停车命令 + 重置 EMA
                 stop_data = pack_yb_protocol(1, 0, 0, 0, 0, 0, 0)
                 uart.send(stop_data)
                 print(stop_data)
                 blob_was_detected = False
+                ema_reset()
 
             fps = clock.fps()
             draw_fps(img, fps)

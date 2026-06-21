@@ -41,3 +41,12 @@
 - [ ] 6.6 STOP_MONITOR 下手动移动色块偏移 > 20px，确认小车小幅旋转修正
 - [ ] 6.7 遮挡摄像头使色块丢失 > 1s，确认 TRACK 下平滑减速停车并切回 SPIN_SEARCH
 - [ ] 6.8 遮挡摄像头使色块丢失 > 1s，确认 STOP_MONITOR 下切回 SPIN_SEARCH（状态转移逻辑已有，回归验证）
+
+## 7. K230 端 blob 去抖动（visual-track-blob-stable）
+
+- [x] 7.1 在 `k230.py` 中新增 EMA 全局状态变量（`_ema_cx/cy/w/h`、`_ema_initialized`）和 `ema_smooth()` / `ema_reset()` 函数
+- [x] 7.2 在 `process_blobs()` 中，取到最大色块后插入 EMA 时序平滑逻辑，首次用 raw 值初始化，后续帧 EMA 更新，平滑后的 cx/cy/w/h 覆盖 raw 用于绘制、缩放、协议发送
+- [x] 7.3 在 main loop 的 `find_blobs()` 前插入 `img.gaussian(GAUSSIAN_KERNEL)` 预处理（可配置 `GAUSSIAN_KERNEL`）
+- [x] 7.4 在 main loop 的 blob 丢失分支中添加 `ema_reset()` 调用，确保重新捕获时从 fresh 状态开始
+- [ ] 7.5 实车测试：远距离（>2m）观察色块，确认 cx/cy 抖动幅度降低（对比开关 EMA_ALPHA 的效果）
+- [ ] 7.6 实车测试：遮挡/揭开色块，确认 EMA 初始化和重置行为正确（无旧值污染导致的拖影）
